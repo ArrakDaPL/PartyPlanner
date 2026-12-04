@@ -1,0 +1,337 @@
+local _, PP = ...
+local prefix = "PartyPlanner"
+local version = "1"
+local maxParts = 64
+local peer, incoming, jobs, roster = {}, {}, {}, {}
+local channel, sent, active, ownName, ownKey
+local clock = GetTime
+local replyUntil = 0
+local worldReady = false
+
+local function identity(name)
+    local realm = GetNormalizedRealmName():gsub("[%s%-]", "")
+    local character, server = name:match("^([^-]+)%-?(.*)$")
+    if not character then return nil end
+    server = server:gsub("[%s%-]", "")
+    if server == "" then server = realm end
+    return (character .. "-" .. server):lower()
+end
+
+local function unitName(unit)
+    local name, realm = UnitFullName(unit)
+    if not name then return end
+    return realm and realm ~= "" and name .. "-" .. realm or name
+end
+
+local function refresh()
+    if PP.Refresh then PP.Refresh() end
+end
+
+local function queue(command, dungeon)
+    if not channel or not dungeon then return end
+    local key = command .. dungeon.id
+    if not jobs[key] then jobs[key] = { command, dungeon, clock() } end
+end
+
+function PP.Sync(dungeon)
+    queue("Q", dungeon)
+    queue("S", dungeon)
+end
+
+local function refreshRoster()
+    local members = {}
+    local nextChannel
+    if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) and not IsInRaid(LE_PARTY_CATEGORY_INSTANCE) then
+        nextChannel = "INSTANCE_CHAT"
+    elseif IsInGroup() and not IsInRaid() then
+        nextChannel = "PARTY"
+    end
+    if nextChannel then
+        for i = 1, 4 do
+            local unit = "party" .. i
+            local name, guid = unitName(unit), UnitGUID(unit)
+            if name and guid then members[identity(name)] = { name = name, guid = guid } end
+        end
+    end
+    local changed = channel ~= nextChannel
+    local retained = false
+    for key, previous in pairs(roster) do
+        local current = members[key]
+        if current and current.guid == previous.guid then
+            retained = true
+        else
+            peer[key], incoming[key] = nil, nil
+            changed = true
+        end
+    end
+    for key in pairs(members) do
+        if not roster[key] then changed = true end
+    end
+    if channel ~= nextChannel or (changed and not retained) then
+        peer, incoming, jobs, sent, active = {}, {}, {}, {}, nil
+    end
+    channel, roster = nextChannel, members
+    return changed
+end
+
+local function scopes()
+    PP.Sync(PP.entered)
+    if PP.selected ~= PP.entered then PP.Sync(PP.selected) end
+end
+
+local function snapshot(dungeon)
+    local keys = {}
+    for key in pairs(PP.db.wishes[dungeon.id] or {}) do
+        if dungeon.drops[key] then keys[#keys + 1] = key end
+    end
+    table.sort(keys)
+    local parts, body = {}, ""
+    for _, key in ipairs(keys) do
+        if #body + #key + 1 > 185 then
+            parts[#parts + 1], body = body, ""
+        end
+        body = body == "" and key or body .. "," .. key
+    end
+    parts[#parts + 1] = body
+    if #parts > maxParts then return end
+    PP.db.sequence = PP.db.sequence + 1
+    local messages = {}
+    for i, part in ipairs(parts) do
+        messages[i] = table.concat({version, "S", dungeon.id, PP.db.sequence, i, #parts, part}, "|")
+    end
+    return messages
+end
+
+local function sendNext()
+    if not channel or not C_ChatInfo or not C_ChatInfo.SendAddonMessage then return end
+    if not active then
+        local nextKey, nextJob
+        for key, job in pairs(jobs) do
+            local eligible = not sent[key] or clock() - sent[key] >= 1.5
+            if eligible and (not nextJob or job[3] < nextJob[3] or
+                (job[3] == nextJob[3] and key < nextKey)) then
+                nextKey, nextJob = key, job
+            end
+        end
+        if not nextJob then return end
+        jobs[nextKey], sent[nextKey] = nil, clock()
+        local command, dungeon = nextJob[1], nextJob[2]
+        local packets = command == "Q" and { version .. "|Q|" .. dungeon.id } or snapshot(dungeon)
+        if not packets then return end
+        active = { packets = packets, index = 1 }
+    end
+    local _, result = pcall(C_ChatInfo.SendAddonMessage, prefix, active.packets[active.index], channel)
+    if Enum and Enum.SendAddonMessageResult and result == Enum.SendAddonMessageResult.AddonMessageThrottle then
+        return
+    end
+    active.index = active.index + 1
+    if active.index > #active.packets then active = nil end
+end
+
+local function receive(message, distribution, sender)
+    if distribution ~= channel or not channel or type(message) ~= "string" or #message > 240 then return end
+    local who = identity(sender)
+    if who == ownKey or not roster[who] then return end
+    local request = message:match("^" .. version .. "|Q|(%d+)$")
+    if PP.byID[request] then queue("S", PP.byID[request]); return end
+
+    local id, seqText, indexText, totalText, body =
+        message:match("^" .. version .. "|S|(%d+)|(%d+)|(%d+)|(%d+)|([%d.,]*)$")
+    local dungeon = PP.byID[id]
+    if not dungeon or #seqText > 12 or #body > 185 then return end
+    local seq, index, total = tonumber(seqText), tonumber(indexText), tonumber(totalText)
+    if index < 1 or total < index or total > maxParts or (body == "" and total ~= 1) then return end
+    local parsed = {}
+    if body ~= "" then
+        if body:sub(1, 1) == "," or body:sub(-1) == "," or body:find(",,", 1, true) then return end
+        for key in body:gmatch("[^,]+") do
+            if not key:match("^%d+%.%d+$") then return end
+            if dungeon.drops[key] then parsed[key] = true end
+        end
+    end
+    local previous = peer[who] and peer[who][id]
+    if previous and seq <= previous.seq then return end
+    incoming[who] = incoming[who] or {}
+    local assembly = incoming[who][id]
+    if not assembly or clock() > assembly.expires or seq > assembly.seq then
+        assembly = { seq = seq, total = total, chunks = {}, count = 0, expires = clock() + 25 }
+        incoming[who][id] = assembly
+    end
+    if assembly.seq ~= seq or assembly.total ~= total or assembly.chunks[index] then return end
+    assembly.chunks[index], assembly.count = parsed, assembly.count + 1
+    if assembly.count ~= total then return end
+    local items = {}
+    for _, chunk in ipairs(assembly.chunks) do
+        for key in pairs(chunk) do items[key] = true end
+    end
+    peer[who] = peer[who] or {}
+    peer[who][id] = { seq = seq, items = items }
+    incoming[who][id] = nil
+    refresh()
+end
+
+function PP.Status(dungeon)
+    local count, replied = 0, 0
+    for who in pairs(roster) do
+        count = count + 1
+        if peer[who] and peer[who][dungeon.id] then replied = replied + 1 end
+    end
+    if count == 0 then return "No party members to sync" end
+    local status = replied .. "/" .. count .. " party lists received"
+    if replied == count then return status end
+    return (clock() < replyUntil and "Waiting for replies  /  " or "Partial results  /  ") .. status
+end
+
+function PP.Mine(dungeon, drop)
+    local wishes = PP.db.wishes[dungeon.id]
+    return wishes and wishes[drop.key]
+end
+
+function PP.Toggle(dungeon, drop)
+    local wishes = PP.db.wishes[dungeon.id] or {}
+    PP.db.wishes[dungeon.id] = wishes
+    if wishes[drop.key] then wishes[drop.key] = nil else wishes[drop.key] = true end
+    queue("S", dungeon)
+    refresh()
+end
+
+function PP.Requesters(dungeon, drop)
+    local names = {}
+    if PP.Mine(dungeon, drop) and ownKey then names[ownKey] = ownName end
+    for who, member in pairs(roster) do
+        local list = peer[who] and peer[who][dungeon.id]
+        if list and list.items[drop.key] then names[who] = member.name end
+    end
+    local notes = PP.db.notes[dungeon.id]
+    for key, name in pairs(notes and notes[drop.key] or {}) do
+        if not names[key] then names[key] = name .. " (manual)" end
+    end
+    local display = {}
+    for _, name in pairs(names) do display[#display + 1] = name end
+    table.sort(display)
+    return display
+end
+
+function PP.Note(dungeon, drop, name, remove)
+    name = name:match("^%s*(.-)%s*$")
+    if #name == 0 or #name > 80 or name:find("[%s%z%c|%d]") or not name:match("^[^-]+%-?[^-]*$") then
+        return false
+    end
+    local notes = PP.db.notes[dungeon.id] or {}
+    local entry = notes[drop.key] or {}
+    local key = identity(name)
+    if remove then entry[key] = nil else entry[key] = name end
+    notes[drop.key] = next(entry) and entry or nil
+    PP.db.notes[dungeon.id] = notes
+    refresh()
+    return true
+end
+
+function PP.NoteParty(dungeon, drop)
+    for _, member in pairs(roster) do PP.Note(dungeon, drop, member.name) end
+end
+
+function PP.Clear(dungeon, notes)
+    if notes then
+        PP.db.notes[dungeon.id] = nil
+    else
+        PP.db.wishes[dungeon.id] = nil
+        queue("S", dungeon)
+    end
+    refresh()
+end
+
+function PP.Select(dungeon)
+    PP.selected = dungeon
+    PP.db.selected = dungeon.id
+    replyUntil = clock() + 4
+    PP.Sync(dungeon)
+    C_Timer.After(4, refresh)
+    refresh()
+end
+
+local function checkInstance()
+    local inside, kind = IsInInstance()
+    if not inside or kind ~= "party" then
+        PP.db.visit = nil
+        PP.entered = nil
+        if PP.CloseEntry then PP.CloseEntry() end
+        return
+    end
+    local name, _, difficulty, _, _, _, _, instanceID = GetInstanceInfo()
+    local visit = tostring(instanceID or name) .. ":" .. tostring(difficulty)
+    if not PP.db.visit or PP.db.visit.key ~= visit then
+        PP.db.visit = { key = visit }
+        PP.entered = nil
+        if PP.CloseEntry then PP.CloseEntry() end
+    end
+    local dungeon = PP.CurrentDungeon(instanceID, name) or PP.byID[PP.db.visit.dungeon]
+    if not dungeon then return end
+    local changed = PP.entered ~= dungeon
+    PP.entered = dungeon
+    PP.db.visit.dungeon = dungeon.id
+    if changed then
+        PP.entryDifficulty = select(4, GetInstanceInfo())
+        replyUntil = clock() + 4
+        PP.Sync(dungeon)
+        C_Timer.After(4, refresh)
+    end
+    if PP.db.autoOpen ~= false and not PP.db.visit.opened then
+        PP.db.visit.opened = true
+        PP.OpenEntry()
+    end
+end
+
+local function updateWorld()
+    ownName = unitName("player")
+    ownKey = ownName and identity(ownName)
+    local changed = refreshRoster()
+    if worldReady then checkInstance() end
+    if changed then
+        replyUntil = clock() + 4
+        if PP.ClosePreview then PP.ClosePreview() end
+        scopes()
+    end
+    refresh()
+end
+
+local events = CreateFrame("Frame")
+for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE",
+    "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "CHAT_MSG_ADDON", "GET_ITEM_INFO_RECEIVED" }) do
+    events:RegisterEvent(event)
+end
+events:SetScript("OnEvent", function(_, event, ...)
+    if event == "PLAYER_LOGIN" then
+        PartyPlannerDB = PartyPlannerDB or {}
+        PP.db = PartyPlannerDB
+        PP.db.wishes = PP.db.wishes or {}
+        PP.db.notes = PP.db.notes or {}
+        PP.db.sequence = PP.db.sequence or 0
+        sent = {}
+        PP.LoadCatalog()
+        PP.selected = PP.byID[PP.db.selected] or PP.dungeons[1]
+        if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+            C_ChatInfo.RegisterAddonMessagePrefix(prefix)
+        end
+        updateWorld()
+        scopes()
+        C_Timer.NewTicker(0.16, sendNext)
+        C_Timer.NewTicker(30, scopes)
+    elseif PP.db then
+        if event == "CHAT_MSG_ADDON" then
+            local tag, message, distribution, sender = ...
+            if tag == prefix and type(sender) == "string" then receive(message, distribution, sender) end
+        elseif event == "GET_ITEM_INFO_RECEIVED" then
+            PP.RefreshItems()
+        else
+            if event == "PLAYER_ENTERING_WORLD" then worldReady = true end
+            updateWorld()
+            if event == "PLAYER_ENTERING_WORLD" then
+                C_Timer.After(0.5, updateWorld)
+                C_Timer.After(4, refresh)
+            elseif event == "GROUP_ROSTER_UPDATE" then
+                C_Timer.After(4, refresh)
+            end
+        end
+    end
+end)
