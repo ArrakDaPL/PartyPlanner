@@ -11,35 +11,33 @@ local registration, sendCount, receiveCount, completeCount, lastSend, lastReject
 local retryAt = 0
 
 local function identity(name)
-    local realm = GetNormalizedRealmName():gsub("[%s%-]", "")
-    local character, server = name:match("^([^-]+)%-?(.*)$")
-    if not character then return nil end
-    server = server:gsub("[%s%-]", "")
-    if server == "" then server = realm end
-    return (character .. "-" .. server):lower()
+    local key = name:match("^[^-]+")
+    if not key then return nil end
+    key = key:match("^%s*(.-)%s*$"):gsub("%s+", " "):lower()
+    if key ~= "" then return key end
+end
+
+local function readableName(value)
+    return not (issecretvalue and issecretvalue(value)) and type(value) == "string" and value ~= ""
 end
 
 local function unitName(unit)
-    local name, realm = UnitFullName(unit)
-    if not name then return end
-    return realm and realm ~= "" and name .. "-" .. realm or name
+    -- Forever's unit name is Firstname Surname. UnitFullName splits those
+    -- across its first two returns, which other clients use for name and realm.
+    local full = GetUnitName and GetUnitName(unit, true)
+    if readableName(full) and full:find(" ", 1, true) then return full end
+    local first, surname = UnitFullName(unit)
+    if not readableName(first) then return end
+    if not first:find(" ", 1, true) and readableName(surname) then
+        return first .. " " .. surname
+    end
+    return first
 end
 
 local function rosterSender(sender)
     local key = identity(sender)
-    if key == ownKey then return end
-    if sender:find("-", 1, true) then
-        return roster[key] and key
-    end
-    local short = sender:lower()
-    local match
-    for candidate in pairs(roster) do
-        if candidate:match("^[^-]+") == short then
-            if match then return end
-            match = candidate
-        end
-    end
-    return match
+    if not key then return end
+    if key == ownKey or roster[key] then return key end
 end
 
 local function refresh()
@@ -69,7 +67,10 @@ local function refreshRoster()
         for i = 1, 4 do
             local unit = "party" .. i
             local name, guid = unitName(unit), UnitGUID(unit)
-            if name and guid then members[identity(name)] = { name = name, guid = guid } end
+            local key = name and identity(name)
+            if key and readableName(guid) then
+                members[key] = { name = name, guid = guid }
+            end
         end
     end
     local changed = channel ~= nextChannel
@@ -102,6 +103,10 @@ function PP.SyncDiagnostics()
     local dungeon = PP.entered or PP.selected
     print(("PartyPlanner sync: %s, prefix %s, %s"):format(
         channel or "no party channel", tostring(registration), dungeon and dungeon.name or "no dungeon"))
+    local members = {}
+    for _, member in pairs(roster) do members[#members + 1] = member.name end
+    table.sort(members)
+    if #members > 0 then print("PartyPlanner sync roster: " .. table.concat(members, ", ")) end
     print(("PartyPlanner sync: %d sends accepted, %d packets received, %d lists applied. Last send: %s. Last rejection: %s."):format(
         sendCount, receiveCount, completeCount, lastSend or "none", lastReject or "none"))
     if dungeon then print("PartyPlanner sync: " .. PP.Status(dungeon)) end
@@ -173,8 +178,6 @@ local function sendNext()
 end
 
 local function receive(message, distribution, sender)
-    if identity(sender) == ownKey then return end
-    receiveCount = receiveCount + 1
     if distribution ~= channel or not channel then
         lastReject = "unexpected channel " .. tostring(distribution)
         return
@@ -184,7 +187,12 @@ local function receive(message, distribution, sender)
         return
     end
     local who = rosterSender(sender)
-    if not who then lastReject = "sender could not be matched to the party"; return end
+    if who and who == ownKey then return end
+    receiveCount = receiveCount + 1
+    if not who then
+        lastReject = "sender could not be matched to the party (" .. sender:gsub("|", "||"):sub(1, 100) .. ")"
+        return
+    end
     -- Alpha 1 used pipes and an empty final field for an empty list.
     if message:sub(2, 2) == "|" then message = message:gsub("|", ":") end
     local request = message:match("^" .. version .. ":Q:(%d+)$")
@@ -263,8 +271,9 @@ function PP.Requesters(dungeon, drop)
         if list and list.items[drop.key] then names[who] = member.name end
     end
     local notes = PP.db.notes[dungeon.id]
-    for key, name in pairs(notes and notes[drop.key] or {}) do
-        if not names[key] then names[key] = name .. " (manual)" end
+    for _, name in pairs(notes and notes[drop.key] or {}) do
+        local key = identity((name:gsub("-", " ", 1)))
+        if key and not names[key] then names[key] = name .. " (manual)" end
     end
     local display = {}
     for _, name in pairs(names) do display[#display + 1] = name end
@@ -273,13 +282,16 @@ function PP.Requesters(dungeon, drop)
 end
 
 function PP.Note(dungeon, drop, name, remove)
-    name = name:match("^%s*(.-)%s*$")
-    if #name == 0 or #name > 80 or name:find("[%s%z%c|%d]") or not name:match("^[^-]+%-?[^-]*$") then
+    name = name:gsub("-", " ", 1):match("^ *(.-) *$"):gsub(" +", " ")
+    if #name == 0 or #name > 80 or name:find("[%z%c|%d%-]") then
         return false
     end
     local notes = PP.db.notes[dungeon.id] or {}
     local entry = notes[drop.key] or {}
     local key = identity(name)
+    for savedKey, savedName in pairs(entry) do
+        if identity((savedName:gsub("-", " ", 1))) == key then entry[savedKey] = nil end
+    end
     if remove then entry[key] = nil else entry[key] = name end
     notes[drop.key] = next(entry) and entry or nil
     PP.db.notes[dungeon.id] = notes
@@ -384,7 +396,9 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif PP.db then
         if event == "CHAT_MSG_ADDON" then
             local tag, message, distribution, sender = ...
-            if tag == prefix and type(sender) == "string" then receive(message, distribution, sender) end
+            if tag == prefix and readableName(sender) and readableName(message) then
+                receive(message, distribution, sender)
+            end
         elseif event == "GET_ITEM_INFO_RECEIVED" then
             PP.RefreshItems()
         else

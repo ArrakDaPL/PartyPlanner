@@ -419,7 +419,7 @@ local function setup()
     notes.status = label(notes, "GameFontDisableSmall", 17, -209)
     local function editNote(remove)
         if not PP.Note(noteDungeon, noteDrop, notes.input:GetText(), remove) then
-            notes.status:SetText("Enter a character name or Name-Realm.")
+            notes.status:SetText("Enter the character's full name.")
         else
             notes.input:SetText("")
         end
