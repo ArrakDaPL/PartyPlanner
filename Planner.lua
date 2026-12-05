@@ -7,6 +7,8 @@ local channel, sent, active, ownName, ownKey
 local clock = GetTime
 local replyUntil = 0
 local worldReady = false
+local registration, sendCount, receiveCount, completeCount, lastSend, lastReject
+local retryAt = 0
 
 local function identity(name)
     local realm = GetNormalizedRealmName():gsub("[%s%-]", "")
@@ -21,6 +23,23 @@ local function unitName(unit)
     local name, realm = UnitFullName(unit)
     if not name then return end
     return realm and realm ~= "" and name .. "-" .. realm or name
+end
+
+local function rosterSender(sender)
+    local key = identity(sender)
+    if key == ownKey then return end
+    if sender:find("-", 1, true) then
+        return roster[key] and key
+    end
+    local short = sender:lower()
+    local match
+    for candidate in pairs(roster) do
+        if candidate:match("^[^-]+") == short then
+            if match then return end
+            match = candidate
+        end
+    end
+    return match
 end
 
 local function refresh()
@@ -79,6 +98,20 @@ local function scopes()
     if PP.selected ~= PP.entered then PP.Sync(PP.selected) end
 end
 
+function PP.SyncDiagnostics()
+    local dungeon = PP.entered or PP.selected
+    print(("PartyPlanner sync: %s, prefix %s, %s"):format(
+        channel or "no party channel", tostring(registration), dungeon and dungeon.name or "no dungeon"))
+    print(("PartyPlanner sync: %d sends accepted, %d packets received, %d lists applied. Last send: %s. Last rejection: %s."):format(
+        sendCount, receiveCount, completeCount, lastSend or "none", lastReject or "none"))
+    if dungeon then print("PartyPlanner sync: " .. PP.Status(dungeon)) end
+    if C_ChatInfo and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted then
+        local ok, restricted = pcall(C_ChatInfo.AreOutgoingAddonChatMessagesRestricted)
+        if ok then print("PartyPlanner sync: client reports outgoing restrictions = " .. tostring(restricted)) end
+    end
+    scopes()
+end
+
 local function snapshot(dungeon)
     local keys = {}
     for key in pairs(PP.db.wishes[dungeon.id] or {}) do
@@ -97,13 +130,14 @@ local function snapshot(dungeon)
     PP.db.sequence = PP.db.sequence + 1
     local messages = {}
     for i, part in ipairs(parts) do
-        messages[i] = table.concat({version, "S", dungeon.id, PP.db.sequence, i, #parts, part}, "|")
+        messages[i] = table.concat({version, "S", dungeon.id, PP.db.sequence, i, #parts, part == "" and "-" or part}, ":")
     end
     return messages
 end
 
 local function sendNext()
     if not channel or not C_ChatInfo or not C_ChatInfo.SendAddonMessage then return end
+    if clock() < retryAt then return end
     if not active then
         local nextKey, nextJob
         for key, job in pairs(jobs) do
@@ -116,29 +150,54 @@ local function sendNext()
         if not nextJob then return end
         jobs[nextKey], sent[nextKey] = nil, clock()
         local command, dungeon = nextJob[1], nextJob[2]
-        local packets = command == "Q" and { version .. "|Q|" .. dungeon.id } or snapshot(dungeon)
+        local packets = command == "Q" and { version .. ":Q:" .. dungeon.id } or snapshot(dungeon)
         if not packets then return end
         active = { packets = packets, index = 1 }
     end
-    local _, result = pcall(C_ChatInfo.SendAddonMessage, prefix, active.packets[active.index], channel)
-    if Enum and Enum.SendAddonMessageResult and result == Enum.SendAddonMessageResult.AddonMessageThrottle then
+    local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, active.packets[active.index], channel)
+    local codes = Enum and Enum.SendAddonMessageResult
+    local throttle = codes and codes.AddonMessageThrottle
+    if ok and throttle ~= nil and result == throttle then
+        lastSend = "throttled; retrying"
+        retryAt = clock() + 1
         return
+    end
+    if ok and (result == nil or result == true or result == (codes and codes.Success or 0)) then
+        sendCount = sendCount + 1
+        lastSend = "accepted by client"
+    else
+        lastSend = ok and ("client result " .. tostring(result)) or "addon-message API raised an error"
     end
     active.index = active.index + 1
     if active.index > #active.packets then active = nil end
 end
 
 local function receive(message, distribution, sender)
-    if distribution ~= channel or not channel or type(message) ~= "string" or #message > 240 then return end
-    local who = identity(sender)
-    if who == ownKey or not roster[who] then return end
-    local request = message:match("^" .. version .. "|Q|(%d+)$")
+    if identity(sender) == ownKey then return end
+    receiveCount = receiveCount + 1
+    if distribution ~= channel or not channel then
+        lastReject = "unexpected channel " .. tostring(distribution)
+        return
+    end
+    if type(message) ~= "string" or #message > 240 then
+        lastReject = "invalid message size"
+        return
+    end
+    local who = rosterSender(sender)
+    if not who then lastReject = "sender could not be matched to the party"; return end
+    -- Alpha 1 used pipes and an empty final field for an empty list.
+    if message:sub(2, 2) == "|" then message = message:gsub("|", ":") end
+    local request = message:match("^" .. version .. ":Q:(%d+)$")
     if PP.byID[request] then queue("S", PP.byID[request]); return end
 
     local id, seqText, indexText, totalText, body =
-        message:match("^" .. version .. "|S|(%d+)|(%d+)|(%d+)|(%d+)|([%d.,]*)$")
+        message:match("^" .. version .. ":S:(%d+):(%d+):(%d+):(%d+):([%d.,%-]*)$")
     local dungeon = PP.byID[id]
-    if not dungeon or #seqText > 12 or #body > 185 then return end
+    if not dungeon or #seqText > 12 or #body > 185 then
+        lastReject = "unrecognized protocol or dungeon"
+        return
+    end
+    if body == "-" then body = "" end
     local seq, index, total = tonumber(seqText), tonumber(indexText), tonumber(totalText)
     if index < 1 or total < index or total > maxParts or (body == "" and total ~= 1) then return end
     local parsed = {}
@@ -166,6 +225,7 @@ local function receive(message, distribution, sender)
     end
     peer[who] = peer[who] or {}
     peer[who][id] = { seq = seq, items = items }
+    completeCount = completeCount + 1
     incoming[who][id] = nil
     refresh()
 end
@@ -308,10 +368,14 @@ events:SetScript("OnEvent", function(_, event, ...)
         PP.db.notes = PP.db.notes or {}
         PP.db.sequence = PP.db.sequence or 0
         sent = {}
+        sendCount, receiveCount, completeCount = 0, 0, 0
         PP.LoadCatalog()
         PP.selected = PP.byID[PP.db.selected] or PP.dungeons[1]
         if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
-            C_ChatInfo.RegisterAddonMessagePrefix(prefix)
+            local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix, prefix)
+            registration = ok and tostring(result) or "failed"
+        else
+            registration = "API unavailable"
         end
         updateWorld()
         scopes()
@@ -330,6 +394,7 @@ events:SetScript("OnEvent", function(_, event, ...)
                 C_Timer.After(0.5, updateWorld)
                 C_Timer.After(4, refresh)
             elseif event == "GROUP_ROSTER_UPDATE" then
+                C_Timer.After(2, scopes)
                 C_Timer.After(4, refresh)
             end
         end

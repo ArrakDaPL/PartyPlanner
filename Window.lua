@@ -491,6 +491,10 @@ SLASH_PARTYPLANNER1 = "/partyplanner"
 SLASH_PARTYPLANNER2 = "/pp"
 SlashCmdList.PARTYPLANNER = function(arg)
     if not PP.db then return end
+    if arg:lower():match("^%s*sync%s*$") then
+        PP.SyncDiagnostics()
+        return
+    end
     setup()
     if arg:lower():match("^%s*loot%s*$") then
         main:Show()

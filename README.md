@@ -4,6 +4,8 @@ Enable PartyPlanner and type `/pp` to open it. Dungeon-entry summaries reopen wi
 
 Click the dungeon selector to browse by starting-level bracket. Each dungeon shows its full level range. Click a boss heading in the loot browser or dungeon-entry summary to collapse or expand its drops.
 
+If party wishes do not appear, run `/pp sync` to print local diagnostics and request fresh lists. Run it again after a few seconds to see whether the send and receive counters changed. Both players should use the same alpha build.
+
 ## Catalog provenance
 
 `LootData.lua` contains the dungeon loot records from Forever Dungeon Journal 3.0.1. It includes shared items under each encounter that drops them, plus trash and recipe rows represented in the source. The import retains the original dungeon and encounter keys used for saved wishes.
