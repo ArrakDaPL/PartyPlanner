@@ -9,6 +9,7 @@ local replyUntil = 0
 local worldReady = false
 local registration, sendCount, receiveCount, completeCount, lastSend, lastReject
 local retryAt = 0
+local overview = false
 
 local function identity(name)
     local key = name:match("^[^-]+")
@@ -44,10 +45,14 @@ local function refresh()
     if PP.Refresh then PP.Refresh() end
 end
 
-local function queue(command, dungeon)
+local function queue(command, dungeon, overviewOnly)
     if not channel or not dungeon then return end
     local key = command .. dungeon.id
-    if not jobs[key] then jobs[key] = { command, dungeon, clock() } end
+    if not jobs[key] then
+        jobs[key] = { command, dungeon, clock(), overviewOnly }
+    elseif not overviewOnly then
+        jobs[key][4] = nil
+    end
 end
 
 function PP.Sync(dungeon)
@@ -94,9 +99,39 @@ local function refreshRoster()
     return changed
 end
 
+local function partyReplies(dungeon)
+    local count, replied = 0, 0
+    for who in pairs(roster) do
+        count = count + 1
+        if peer[who] and peer[who][dungeon.id] then replied = replied + 1 end
+    end
+    return replied, count
+end
+
+local function requestOverview()
+    if not overview or not next(roster) then return end
+    for _, dungeon in ipairs(PP.dungeons) do
+        local replied, count = partyReplies(dungeon)
+        if replied < count then queue("Q", dungeon, true) end
+    end
+end
+
+function PP.SetOverview(shown)
+    if shown == overview then return end
+    overview = shown
+    if shown then
+        requestOverview()
+    else
+        for key, job in pairs(jobs) do
+            if job[4] then jobs[key] = nil end
+        end
+    end
+end
+
 local function scopes()
     PP.Sync(PP.entered)
     if PP.selected ~= PP.entered then PP.Sync(PP.selected) end
+    requestOverview()
 end
 
 function PP.SyncDiagnostics()
@@ -239,15 +274,31 @@ local function receive(message, distribution, sender)
 end
 
 function PP.Status(dungeon)
-    local count, replied = 0, 0
-    for who in pairs(roster) do
-        count = count + 1
-        if peer[who] and peer[who][dungeon.id] then replied = replied + 1 end
-    end
+    local replied, count = partyReplies(dungeon)
     if count == 0 then return "No party members to sync" end
     local status = replied .. "/" .. count .. " party lists received"
     if replied == count then return status end
     return (clock() < replyUntil and "Waiting for replies  /  " or "Partial results  /  ") .. status
+end
+
+function PP.DungeonProgress(dungeon)
+    local bosses = {}
+    local function include(items)
+        for key in pairs(items or {}) do
+            local drop = dungeon.drops[key]
+            if drop and not drop.boss.nonBoss then
+                bosses[drop.boss] = true
+            end
+        end
+    end
+    include(PP.db.wishes[dungeon.id])
+    include(PP.db.notes[dungeon.id])
+    for who in pairs(roster) do
+        local list = peer[who] and peer[who][dungeon.id]
+        if list then include(list.items) end
+    end
+    local replied, count = partyReplies(dungeon)
+    return bosses, replied, count
 end
 
 function PP.Mine(dungeon, drop)

@@ -2,7 +2,7 @@
 
 Enable PartyPlanner and type `/pp` to open it. Dungeon-entry summaries reopen with `/pp`, and `/pp loot` opens the browser from anywhere. Party members need PartyPlanner for automatic wish sync. The add-on includes its loot catalog and runs on its own.
 
-Click the dungeon selector to browse by starting-level bracket. Each dungeon shows its full level range. Click a boss heading in the loot browser or dungeon-entry summary to collapse or expand its drops.
+The dungeon page groups cards by their starting level. Use the 10–30, 30–50, and 50–60 buttons to switch ranges. Each card shows its level range and an icon for each boss with known group wishes or manual requests. Hover over a boss to see the drops and requesters. Partial sync counts show how many party lists have arrived. Click a card to browse the dungeon's loot.
 
 If party wishes do not appear, run `/pp sync` to print local diagnostics and request fresh lists. Run it again after a few seconds to see whether the send and receive counters changed. Both players should use the same alpha build.
 

@@ -1,9 +1,16 @@
 local _, PP = ...
 local filters = { "All Loot", "Cloth", "Leather", "Mail", "Plate", "Weapons", "Accessories", "Other", "Wanted Only" }
-local filter, selectedBoss, choosingDungeon = 1, nil, false
+local filter, selectedBoss, choosingDungeon = 1, nil, true
+local levelBands = {
+    { label = "10-30", low = 10, high = 29 },
+    { label = "30-50", low = 30, high = 49 },
+    { label = "50-60", low = 50, high = 60 },
+}
+local selectedBand = levelBands[1]
 local main, entry, notes, preview
 local noteDungeon, noteDrop, previewDungeon, previewBoss
 local dirtyItems, lastChat = false, -10
+local drawBossIcon
 
 local function button(parent, text, width, x, y, callback)
     local widget = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -72,6 +79,10 @@ local function row(list, index, y, height)
         widget.star = button(widget, "I Want This", 87, 0, 0)
         widget.star:ClearAllPoints()
         widget.star:SetPoint("RIGHT", -2, 0)
+        widget.wantedMark = widget:CreateTexture(nil, "ARTWORK")
+        widget.wantedMark:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+        widget.wantedMark:SetSize(19, 19)
+        widget.wantedMark:SetPoint("RIGHT", widget.star, "LEFT", -4, 0)
         widget:SetScript("OnLeave", function() GameTooltip:Hide() end)
         list.rows[index] = widget
     end
@@ -81,6 +92,8 @@ local function row(list, index, y, height)
     widget.detail:SetWidth(list.width - 40)
     widget.icon:Hide()
     widget.star:Hide()
+    widget.wantedMark:Hide()
+    if widget.bossPortrait then widget.bossPortrait:Hide() end
     widget.detail:SetText("")
     widget.name:SetTextColor(1, 1, 1)
     widget:SetScript("OnClick", nil)
@@ -107,8 +120,8 @@ local function itemRow(list, index, y, dungeon, drop, requesters, browse)
     local name, link, icon = PP.Item(drop)
     widget.icon:SetTexture(icon)
     widget.icon:Show()
-    widget.name:SetWidth(list.width - (browse and 130 or 40))
-    widget.detail:SetWidth(list.width - (browse and 130 or 40))
+    widget.name:SetWidth(list.width - (browse and 153 or 40))
+    widget.detail:SetWidth(list.width - (browse and 153 or 40))
     widget.detail:SetMaxLines(2)
     widget.name:SetText((name:gsub("|", "||")))
     local detail = browse and drop.slot or ""
@@ -135,7 +148,10 @@ local function itemRow(list, index, y, dungeon, drop, requesters, browse)
         end
     end)
     if browse then
-        widget.star:SetText(PP.Mine(dungeon, drop) and "Wanted" or "I Want This")
+        local wanted = PP.Mine(dungeon, drop)
+        widget.star:SetText(wanted and "Wanted" or "I Want This")
+        widget.star:SetNormalFontObject(wanted and GameFontGreen or GameFontNormal)
+        widget.wantedMark:SetShown(not not wanted)
         widget.star:SetScript("OnClick", function() PP.Toggle(dungeon, drop) end)
         widget.star:Show()
     end
@@ -156,8 +172,19 @@ local function eachWanted(dungeon, onlyBoss, heading, item)
     end
 end
 
+local function showRowBossPortrait(widget, boss, size)
+    if not widget.bossPortrait then
+        widget.bossPortrait = widget:CreateTexture(nil, "ARTWORK")
+        widget.bossPortrait:SetPoint("LEFT", 5, 0)
+    end
+    widget.bossPortrait:SetSize(size, size)
+    drawBossIcon(widget.bossPortrait, boss)
+    widget.bossPortrait:Show()
+end
+
 local function bossHeading(list, index, y, boss)
     local header = row(list, index, y, 26)
+    showRowBossPortrait(header, boss, 21)
     header.name:SetText((list.collapsed[boss] and "+  " or "-  ") .. boss.name)
     header.name:SetTextColor(0.99, 0.79, 0.42)
     header:SetScript("OnClick", function(_, mouse)
@@ -230,41 +257,217 @@ local function openPreview(dungeon, boss)
     preview:Show()
 end
 
+local function openDungeon(dungeon, boss)
+    choosingDungeon, selectedBoss = false, boss
+    PP.SetOverview(false)
+    main.left.scroll:SetVerticalScroll(0)
+    main.right.scroll:SetVerticalScroll(0)
+    PP.Select(dungeon)
+end
+
+local portraitModel, portraitRequest
+local portraitQueue, portraits = {}, {}
+
+local function loadNextPortrait()
+    if portraitRequest or not portraitQueue[1] then return end
+    local npcID = table.remove(portraitQueue, 1)
+    if not portraitModel then
+        portraitModel = CreateFrame("PlayerModel", nil, UIParent)
+        portraitModel:SetSize(1, 1)
+        portraitModel:SetPoint("CENTER")
+        portraitModel:SetAlpha(0)
+    end
+    local request = {}
+    portraitRequest = request
+    local function finish(display)
+        if portraitRequest ~= request then return end
+        portraitModel:SetScript("OnModelLoaded", nil)
+        portraitRequest = nil
+        portraits[npcID] = display or false
+        PP.Refresh()
+        C_Timer.After(0, loadNextPortrait)
+    end
+    portraitModel:ClearModel()
+    portraitModel:SetScript("OnModelLoaded", function(model)
+        local display = model:GetDisplayInfo()
+        if type(display) == "number" and display > 0 then finish(display) end
+    end)
+    if not pcall(portraitModel.SetCreature, portraitModel, npcID) then finish() end
+    C_Timer.After(1.5, finish)
+end
+
+drawBossIcon = function(texture, boss)
+    if texture.boss ~= boss then
+        local fallback = boss.nonBoss and "Interface\\Icons\\INV_Box_01"
+            or "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01"
+        texture:SetTexture(fallback)
+        texture.boss, texture.display = boss, nil
+    end
+    local npcID = boss.npcID
+    if boss.nonBoss then return end
+    if type(npcID) ~= "number" or npcID <= 0 or not SetPortraitTextureFromCreatureDisplayID then return end
+    local display = portraits[npcID]
+    if type(display) == "number" and texture.display ~= display then
+        pcall(SetPortraitTextureFromCreatureDisplayID, texture, display)
+        texture.display = display
+    elseif display == nil then
+        portraits[npcID] = true
+        portraitQueue[#portraitQueue + 1] = npcID
+        C_Timer.After(0, loadNextPortrait)
+    end
+end
+
+local function bossIcon(card, dungeon, boss)
+    local icon = card.icons[boss]
+    if not icon then
+        icon = CreateFrame("Button", nil, card)
+        icon:SetSize(24, 24)
+        icon:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+        icon.portrait = icon:CreateTexture(nil, "ARTWORK")
+        icon.portrait:SetAllPoints()
+        icon:SetScript("OnClick", function() openDungeon(dungeon, boss) end)
+        icon:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(boss.name)
+            for _, drop in ipairs(boss.drops) do
+                local requesters = PP.Requesters(dungeon, drop)
+                if #requesters > 0 then
+                    local name = PP.Item(drop)
+                    GameTooltip:AddLine(name .. " - " .. table.concat(requesters, ", "), 1, 1, 1, true)
+                end
+            end
+            GameTooltip:Show()
+        end)
+        local function hideTooltip(self)
+            if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+        end
+        icon:SetScript("OnLeave", hideTooltip)
+        icon:SetScript("OnHide", hideTooltip)
+        card.icons[boss] = icon
+    end
+    drawBossIcon(icon.portrait, boss)
+    return icon
+end
+
+local function buildDungeonCards(list)
+    local width = (list.width - 20) / 3
+    local atlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("Dungeon")
+    list.cards, list.headings = {}, {}
+    for _, dungeon in ipairs(PP.dungeons) do
+        local bracket = dungeon.bracket or "unknown"
+        if not list.headings[bracket] then
+            local title = label(list.child, "GameFontNormal", 0, 0)
+            title:SetText(bracket == 60 and "Level 60" or
+                dungeon.bracket and ("Levels %d-%d"):format(bracket, bracket + 9) or "Level unknown")
+            list.headings[bracket] = title
+        end
+        local card = CreateFrame("Button", nil, list.child, "BackdropTemplate")
+        card:SetWidth(width)
+        card.icons = {}
+        card:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 },
+        })
+        card:SetBackdropColor(0.07, 0.10, 0.15, 1)
+        card:SetBackdropBorderColor(0.20, 0.29, 0.39, 1)
+        local icon = card:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(31, 31)
+        icon:SetPoint("TOPLEFT", 12, -13)
+        if atlas then icon:SetAtlas("Dungeon") else icon:SetTexture("Interface\\Icons\\INV_Misc_Rune_01") end
+        local title = label(card, "GameFontHighlight", 51, -11)
+        title:SetWidth(width - 59)
+        title:SetMaxLines(2)
+        title:SetText(dungeon.name)
+        local level = label(card, "GameFontDisableSmall", 51, -41)
+        level:SetText(dungeon.level)
+        card.sync = label(card, "GameFontDisableSmall", 0, 0)
+        card.sync:ClearAllPoints()
+        card.sync:SetPoint("BOTTOMRIGHT", -10, 8)
+        card:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(0.75, 0.59, 0.34, 1) end)
+        card:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(0.20, 0.29, 0.39, 1) end)
+        card:SetScript("OnClick", function() openDungeon(dungeon) end)
+        list.cards[dungeon] = card
+    end
+end
+
+local function layoutDungeonCards(list)
+    local gap, width = 10, (list.width - 20) / 3
+    local y, column, rowHeight, lastBracket = 0, 0, 0, nil
+    for key, heading in pairs(list.headings) do
+        heading:SetShown(key == "unknown" and selectedBand == levelBands[3] or
+            type(key) == "number" and key >= selectedBand.low and key <= selectedBand.high)
+    end
+    for _, dungeon in ipairs(PP.dungeons) do
+        local card = list.cards[dungeon]
+        local minimum = dungeon.minimum
+        local shown = minimum and minimum >= selectedBand.low and minimum <= selectedBand.high
+            or not minimum and selectedBand == levelBands[3]
+        card:SetShown(shown)
+        if shown then
+            local bracket = dungeon.bracket or "unknown"
+            if bracket ~= lastBracket then
+                if column > 0 then y = y + rowHeight + gap end
+                local heading = list.headings[bracket]
+                heading:ClearAllPoints()
+                heading:SetPoint("TOPLEFT", 0, -y)
+                y, column, rowHeight, lastBracket = y + 24, 0, 0, bracket
+            end
+            local needed, replied, count = PP.DungeonProgress(dungeon)
+            for boss, icon in pairs(card.icons) do
+                if not needed[boss] then icon:Hide() end
+            end
+            local icons = 0
+            for _, boss in ipairs(dungeon.bosses) do
+                if needed[boss] then
+                    local icon = bossIcon(card, dungeon, boss)
+                    icon:ClearAllPoints()
+                    icon:SetPoint("TOPLEFT", 12 + (icons % 8) * 28, -59 - math.floor(icons / 8) * 28)
+                    icon:Show()
+                    icons = icons + 1
+                end
+            end
+            local lines = math.max(2, math.ceil(icons / 8))
+            local pending = replied < count
+            local height = 75 + lines * 28
+            card.sync:SetText(pending and ("%d/%d synced"):format(replied, count) or "")
+            card:ClearAllPoints()
+            card:SetPoint("TOPLEFT", column * (width + gap), -y)
+            card:SetHeight(height)
+            rowHeight = math.max(rowHeight, height)
+            column = (column + 1) % 3
+            if column == 0 then y, rowHeight = y + rowHeight + gap, 0 end
+        end
+    end
+    list.child:SetHeight(math.max(1, y + rowHeight))
+    list.scroll:SetVerticalScroll(math.min(list.scroll:GetVerticalScroll(), list.scroll:GetVerticalScrollRange()))
+end
+
 local function refreshMain()
     if not main:IsShown() then return end
     local dungeon = PP.selected
-    main.dungeon:SetText(dungeon and dungeon.name or "Choose dungeon")
+    main.title:SetText(choosingDungeon and "PartyPlanner - Dungeons" or (dungeon and dungeon.name or "PartyPlanner"))
+    main.overview.scroll:SetShown(choosingDungeon)
+    main.left.scroll:SetShown(not choosingDungeon)
+    main.right.scroll:SetShown(not choosingDungeon)
+    for _, control in ipairs(main.lootControls) do control:SetShown(not choosingDungeon) end
+    for _, tab in ipairs(main.overviewTabs) do tab:SetShown(choosingDungeon) end
+    if choosingDungeon then
+        for i, band in ipairs(levelBands) do
+            if band == selectedBand then main.overviewTabs[i]:LockHighlight()
+            else main.overviewTabs[i]:UnlockHighlight() end
+        end
+        layoutDungeonCards(main.overview)
+        return
+    end
     main.filter:SetText(filters[filter])
     main.status:SetText(dungeon and PP.Status(dungeon) or "No dungeon loot available")
     local leftCount, leftY, rightCount, y = 0, 0, 0, 0
-    if choosingDungeon then
-        local lastBracket
-        for _, choice in ipairs(PP.dungeons) do
-            local bracket = choice.bracket or "unknown"
-            if bracket ~= lastBracket then
-                leftCount = leftCount + 1
-                local header = row(main.left, leftCount, leftY, 26)
-                header.name:SetText(choice.bracket and ("Levels %d-%d"):format(bracket, bracket + 9) or "Level unknown")
-                header.name:SetTextColor(0.99, 0.79, 0.42)
-                leftY, lastBracket = leftY + 26, bracket
-            end
-            leftCount = leftCount + 1
-            local widget = row(main.left, leftCount, leftY, 39)
-            widget.name:SetText(choice.name)
-            widget.detail:SetText(choice.level)
-            widget:SetScript("OnClick", function()
-                choosingDungeon, selectedBoss = false, nil
-                main.left.scroll:SetVerticalScroll(0)
-                main.right.scroll:SetVerticalScroll(0)
-                PP.Select(choice)
-            end)
-            leftY = leftY + 39
-        end
-    elseif dungeon then
+    if dungeon then
         for i = 1, #dungeon.bosses + 1 do
             local boss = dungeon.bosses[i - 1]
-            local widget = row(main.left, i, (i - 1) * 28, 28)
+            local widget = row(main.left, i, (i - 1) * 32, 32)
             widget.name:SetText(boss and boss.name or "All bosses")
+            if boss then showRowBossPortrait(widget, boss, 24) end
             if selectedBoss == boss then widget.name:SetTextColor(0.99, 0.79, 0.42) end
             widget:SetScript("OnClick", function()
                 selectedBoss = boss
@@ -273,7 +476,7 @@ local function refreshMain()
             end)
             leftCount = i
         end
-        leftY = leftCount * 28
+        leftY = leftCount * 32
     end
     if dungeon then
         for _, boss in ipairs(dungeon.bosses) do
@@ -357,9 +560,9 @@ StaticPopupDialogs.PARTYPLANNER_CLEAR = {
 local function setup()
     if main then return end
     main = window("PartyPlannerWindow", "PartyPlanner", 810, 555)
-    main.dungeon = button(main, "Choose dungeon", 235, 15, -46, function()
-        choosingDungeon = not choosingDungeon
-        main.left.scroll:SetVerticalScroll(0)
+    main.dungeon = button(main, "< Dungeons", 120, 15, -46, function()
+        choosingDungeon = true
+        PP.SetOverview(true)
         PP.Refresh()
     end)
     main.filter = button(main, "All Loot", 120, 282, -46, function()
@@ -375,6 +578,22 @@ local function setup()
     end)
     main.left = scroller(main, 12, -86, 238, 400)
     main.right = scroller(main, 268, -86, 510, 400)
+    main.overview = scroller(main, 16, -85, 760, 417)
+    main.overviewTabs = {}
+    for i, band in ipairs(levelBands) do
+        local tab = button(main, band.label, 92, 16 + (i - 1) * 98, -46, function()
+            selectedBand = band
+            main.overview.scroll:SetVerticalScroll(0)
+            PP.Refresh()
+        end)
+        main.overviewTabs[i] = tab
+    end
+    local raids = button(main, "Raids", 92, 310, -46)
+    raids:Disable()
+    main.overviewTabs[4] = raids
+    buildDungeonCards(main.overview)
+    main:SetScript("OnShow", function() PP.SetOverview(choosingDungeon) end)
+    main:SetScript("OnHide", function() PP.SetOverview(false) end)
     main.status = label(main, "GameFontHighlightSmall", 16, -502)
     local auto = CreateFrame("CheckButton", nil, main, "UICheckButtonTemplate")
     auto:SetPoint("TOPLEFT", 12, -518)
@@ -382,22 +601,23 @@ local function setup()
     auto:SetScript("OnClick", function(self) PP.db.autoOpen = self:GetChecked() and true or false end)
     local autoText = label(main, "GameFontHighlightSmall", 43, -529)
     autoText:SetText("Auto-open on dungeon entry")
-    button(main, "Clear My Wishes", 120, 536, -520, function()
+    local clearWishes = button(main, "Clear My Wishes", 120, 536, -520, function()
         local dungeon = PP.selected
         if dungeon then StaticPopup_Show("PARTYPLANNER_CLEAR", "your wishes", dungeon.name, { dungeon = dungeon }) end
     end)
-    button(main, "Clear Manual Notes", 133, 661, -520, function()
+    local clearNotes = button(main, "Clear Manual Notes", 133, 661, -520, function()
         local dungeon = PP.selected
         if dungeon then StaticPopup_Show("PARTYPLANNER_CLEAR", "manual notes", dungeon.name, { dungeon = dungeon, notes = true }) end
     end)
+    main.lootControls = { main.dungeon, main.filter, main.bossPreview, main.dungeonPreview,
+        main.status, clearWishes, clearNotes }
 
     entry = window("PartyPlannerEntry", "Dungeon wishes", 620, 426)
     entry.status = label(entry, "GameFontHighlightSmall", 16, -44)
     entry.loot = scroller(entry, 14, -68, 572, 306)
     button(entry, "Browse Loot", 118, 16, -386, function()
         if PP.entered then
-            selectedBoss, choosingDungeon = nil, false
-            PP.Select(PP.entered)
+            openDungeon(PP.entered)
             main:Show()
             entry:Hide()
             PP.Refresh()
@@ -497,6 +717,7 @@ SlashCmdList.PARTYPLANNER = function(arg)
     end
     setup()
     if arg:lower():match("^%s*loot%s*$") then
+        if PP.selected and choosingDungeon then openDungeon(PP.selected) end
         main:Show()
     elseif PP.entered then
         PP.OpenEntry()

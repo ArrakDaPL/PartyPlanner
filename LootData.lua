@@ -32,7 +32,7 @@ PP.lootData = {
             {276746, "Defias Enforcer's Legguards", "Legs, Leather"},
             {276890, "Zarla's Journal", "Quest Item"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {287021, "Defias Enforcer's Prowlers", "Feet, Leather"},
             {287019, "Defias Enforcer's Mask", "Head, Leather"},
             {287020, "Defias Enforcer's Chest", "Chest, Leather"},
@@ -285,7 +285,7 @@ PP.lootData = {
             {252514, "Stormrider's Leather Helm", "Head, Leather"},
             {252515, "Wisdom's Leather Helm", "Head, Leather"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {1454, "Axe of the Enforcer", "One-Hand, Axe"},
             {1481, "Grimclaw", "One-Hand, Axe"},
             {3413, "Doomspike", "One-Hand, Dagger"},
@@ -357,7 +357,7 @@ PP.lootData = {
             {280075, "Bleak Eye Shoulderplates", "Shoulder, Plate"},
             {280074, "Scalding Flamehoof", "Trinket"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {287032, "Den Champion's Binding", "Waist, Plate"},
             {251453, "Plans: Breastplate of Salvation", "Recipe, Blacksmithing"},
             {287034, "Grove Subjugator's Blade", "One-Hand, Dagger"},
@@ -458,7 +458,7 @@ PP.lootData = {
             {11755, "Verek's Collar", "Neck"},
             {22242, "Verek's Leash", "Waist, Mail"},
         }},
-        {name = "Secret Safe", npcID = nil, loot = {
+        {name = "Secret Safe", npcID = nil, nonBoss = true, loot = {
             {22205, "Black Steel Bindings", "Wrist, Plate"},
             {22255, "Magma Forged Band", "Finger"},
             {22256, "Mana Shaping Handwraps", "Hands, Cloth"},
@@ -502,8 +502,6 @@ PP.lootData = {
             {11745, "Fists of Phalanx", "Hands, Plate"},
             {11744, "Bloodfist", "Main Hand, Fist Weapon"},
             {22212, "Golem Fitted Pauldrons", "Shoulder, Mail"},
-            {11746, "Golem Skull Helm", "Head, Plate"},
-            {11743, "Rockfist", "One-Hand, Fist Weapon"},
             {276879, "Backroom Bulwark", "Off Hand, Shield"},
         }},
         {name = "Ribbly Screwspigot", npcID = 9543, loot = {
@@ -569,7 +567,7 @@ PP.lootData = {
             {22204, "Wristguards of Renown", "Wrist, Leather"},
             {22207, "Sash of the Grand Hunt", "Waist, Mail"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {12549, "Braincage", "Head, Mail"},
             {12542, "Funeral Pyre Vestment", "Chest, Cloth"},
             {12546, "Aristocratic Cuffs", "Wrist, Cloth"},
@@ -637,7 +635,7 @@ PP.lootData = {
             {273051, "Violet Sorcerer's Mantle", "Shoulder, Cloth"},
             {273103, "Blueprint: Arcane Salvager", "Blueprint"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {286987, "Violet Sorcerer's Sandals", "Feet, Cloth"},
             {286989, "Violet Sorcerer's Wraps", "Hands, Cloth"},
             {286988, "Violet Sorcerer's Leggings", "Legs, Cloth"},
@@ -701,7 +699,7 @@ PP.lootData = {
             {21984, "Left Piece of Lord Valthalak's Amulet", "Quest Item"},
             {22046, "Right Piece of Lord Valthalak's Amulet", "Quest Item"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {18296, "Marksman Bands", "Wrist, Mail"},
             {18289, "Barbed Thorn Necklace", "Neck"},
             {18298, "Unbridled Leggings", "Legs, Leather"},
@@ -780,7 +778,7 @@ PP.lootData = {
             {18522, "Band of the Ogre King", "Finger"},
             {18523, "Brightly Glowing Stone", "Held In Off-hand"},
         }},
-        {name = "Gordok Tribute Chest", npcID = nil, loot = {
+        {name = "Gordok Tribute Chest", npcID = nil, nonBoss = true, loot = {
             {18538, "Treant's Bane", "Two-Hand, Axe"},
             {18528, "Cyclone Spaulders", "Shoulder, Leather"},
             {18529, "Elemental Plate Girdle", "Waist, Plate"},
@@ -807,7 +805,7 @@ PP.lootData = {
             {8766, "Morning Glory Dew", "Consumable, Drink"},
             {8952, "Roasted Quail", "Consumable, Food"},
         }},
-        {name = "Knot Thimblejack's Cache", npcID = nil, loot = {
+        {name = "Knot Thimblejack's Cache", npcID = nil, nonBoss = true, loot = {
             {18414, "Pattern: Belt of the Archmage", "Recipe, Tailoring"},
             {18517, "Pattern: Chromatic Cloak", "Recipe, Leatherworking"},
             {18518, "Pattern: Hide of the Wild", "Recipe, Leatherworking"},
@@ -879,7 +877,7 @@ PP.lootData = {
             {18388, "Stoneshatter", "Ranged, Crossbow"},
             {18373, "Chestplate of Tranquility", "Chest, Leather"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {18340, "Eidolon Talisman", "Neck"},
             {18338, "Wand of Arcane Potency", "Ranged, Wand"},
             {18344, "Stonebark Gauntlets", "Hands, Leather"},
@@ -905,7 +903,7 @@ PP.lootData = {
             {270866, "Titan Relic", "Quest Item"},
             {273097, "Blueprint: Rock Garden", "Blueprint"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {286982, "Unearthed Barrier", "Off Hand, Shield"},
             {286983, "Ancient Cleaver", "Two-Hand, Axe"},
             {286984, "Mark of the Marsh", "Neck"},
@@ -1059,7 +1057,7 @@ PP.lootData = {
             {253980, "Pattern: Filigreed Flame Circlet", "Recipe, Tailoring"},
             {253984, "Pattern: Filigreed Pearly Circlet", "Recipe, Tailoring"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {9508, "Mechbuilder's Overalls", "Chest, Cloth"},
             {9491, "Hotshot Pilot's Gloves", "Hands, Cloth"},
             {9509, "Petrolspill Leggings", "Legs, Leather"},
@@ -1134,7 +1132,7 @@ PP.lootData = {
             {275008, "Mugg's Crosser", "One-Hand, Fist Weapon"},
             {275010, "Strongly Scented Hood", "Head, Cloth"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {287008, "Ogre Magi's Mantle", "Shoulder, Cloth"},
             {287014, "Krol'dok Warplate Pauldrons", "Shoulder, Plate"},
             {287012, "Krol'dok Warplate Gauntlets", "Hands, Plate"},
@@ -1266,7 +1264,7 @@ PP.lootData = {
             {22321, "Heart of Wyrmthalak", "Trinket"},
             {13143, "Mark of the Dragon Lord", "Finger"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {14513, "Pattern: Robe of the Archmage", "Recipe, Tailoring"},
             {251451, "Plans: Stalwart Helm", "Recipe, Blacksmithing"},
             {15775, "Pattern: Volcanic Shoulders", "Recipe, Leatherworking"},
@@ -1527,7 +1525,7 @@ PP.lootData = {
             {252897, "Pattern: Skycaller's Mail Boots", "Recipe, Leatherworking"},
             {251398, "Plans: Officer's Boots", "Recipe, Blacksmithing"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {10574, "Corpseshroud", "Head, Cloth"},
             {10581, "Death's Head Vestment", "Chest, Cloth"},
             {10583, "Quillward Harness", "Chest, Leather"},
@@ -1732,7 +1730,7 @@ PP.lootData = {
             {252455, "Defender's Leather Helm", "Head, Leather"},
             {252514, "Stormrider's Leather Helm", "Head, Leather"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {776, "Vendetta", "One-Hand, Dagger"},
             {1727, "Sword of Decay", "Main Hand, Sword"},
             {1975, "Pysan's Old Greatsword", "Two-Hand, Sword"},
@@ -1783,7 +1781,7 @@ PP.lootData = {
             {6641, "Haunting Blade", "Two-Hand, Sword"},
             {6642, "Phantom Armor", "Chest, Mail"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {286981, "Death Bindings", "Wrist, Mail"},
             {286977, "Sword of the Fallen", "Two-Hand, Sword"},
             {286978, "Rotmender's Garb", "Chest, Cloth"},
@@ -1820,7 +1818,7 @@ PP.lootData = {
             {254046, "Pattern: Golden Cord", "Recipe, Tailoring"},
             {254048, "Pattern: Radiant Cord", "Recipe, Tailoring"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {255730, "Manual: Surgical Tourniquet", "Recipe, First Aid"},
             {10329, "Scarlet Belt", "Waist, Mail"},
             {10332, "Scarlet Boots", "Feet, Mail"},
@@ -1920,7 +1918,7 @@ PP.lootData = {
             {254046, "Pattern: Golden Cord", "Recipe, Tailoring"},
             {254048, "Pattern: Radiant Cord", "Recipe, Tailoring"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {10328, "Scarlet Chestpiece", "Chest, Mail"},
             {10331, "Scarlet Gauntlets", "Hands, Mail"},
             {10332, "Scarlet Boots", "Feet, Mail"},
@@ -2053,7 +2051,7 @@ PP.lootData = {
             {252513, "Trapper's Leather Helm", "Head, Leather"},
             {252455, "Defender's Leather Helm", "Head, Leather"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {10333, "Scarlet Wristguards", "Wrist, Mail"},
             {10332, "Scarlet Boots", "Feet, Mail"},
             {5819, "Sunblaze Coif", "Head, Mail"},
@@ -2123,7 +2121,7 @@ PP.lootData = {
             {254046, "Pattern: Golden Cord", "Recipe, Tailoring"},
             {254048, "Pattern: Radiant Cord", "Recipe, Tailoring"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {10332, "Scarlet Boots", "Feet, Mail"},
             {5819, "Sunblaze Coif", "Head, Mail"},
             {7730, "Cobalt Crusher", "Two-Hand, Mace"},
@@ -2424,7 +2422,7 @@ PP.lootData = {
             {21984, "Left Piece of Lord Valthalak's Amulet", "Quest Item"},
             {22046, "Right Piece of Lord Valthalak's Amulet", "Quest Item"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {16685, "Magister's Belt", "Waist, Cloth"},
             {16702, "Dreadmist Belt", "Waist, Cloth"},
             {16714, "Wildheart Bracers", "Wrist, Leather"},
@@ -2528,7 +2526,7 @@ PP.lootData = {
             {6392, "Belt of Arugal", "Waist, Cloth"},
             {6220, "Meteor Shard", "One-Hand, Dagger"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {1489, "Gloomshroud Armor", "Chest, Leather"},
             {1974, "Mindthrust Bracers", "Wrist, Cloth"},
             {1483, "Face Smasher", "One-Hand, Mace"},
@@ -2600,11 +2598,18 @@ PP.lootData = {
             {280027, "Crownroar Chestplate", "Chest, Plate"},
             {280026, "Albinofur Grips", "Hands, Mail"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {287037, "Shaper's Robe", "Chest, Cloth"},
             {287044, "Predator's Shroud", "Back"},
             {287045, "Ancient Mattock", "One-Hand, Axe"},
             {252938, "Pattern: Blue Dragonscale Helm", "Recipe, Leatherworking"},
+            {287038, "Naturopathy Footpads", "Feet, Cloth"},
+            {287039, "Tattered Explorer's Cuffs", "Wrist, Leather"},
+            {287040, "Dinosaur Hide Belt", "Waist, Leather"},
+            {287041, "Time-Forgotten Bindings", "Wrist, Mail"},
+            {287042, "Pauldrons of the Stone Guardian", "Shoulder, Plate"},
+            {287043, "Predaceous Band", "Finger"},
+            {287046, "Pylon Poker", "Two-Hand, Staff"},
         }},
     },
     ["Stratholme: Living"] = {
@@ -2707,7 +2712,7 @@ PP.lootData = {
             {22329, "Scepter of Interminable Focus", "Held In Off-hand"},
             {22334, "Band of Mending", "Finger"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {16685, "Magister's Belt", "Waist, Cloth"},
             {16702, "Dreadmist Belt", "Waist, Cloth"},
             {16697, "Devout Bracers", "Wrist, Cloth"},
@@ -2825,7 +2830,7 @@ PP.lootData = {
             {13505, "Runeblade of Baron Rivendare", "Two-Hand, Sword"},
             {13335, "Deathcharger's Reins", "Mount"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {16685, "Magister's Belt", "Waist, Cloth"},
             {16702, "Dreadmist Belt", "Waist, Cloth"},
             {16697, "Devout Bracers", "Wrist, Cloth"},
@@ -2976,7 +2981,7 @@ PP.lootData = {
             {252871, "Pattern: Mender's Leather Gauntlets", "Recipe, Leatherworking"},
             {10663, "Essence of Hakkar", "Quest Item"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {10630, "Soulcatcher Halo", "Head, Cloth"},
             {10629, "Mistwalker Boots", "Feet, Cloth"},
             {10631, "Murkwater Gauntlets", "Hands, Mail"},
@@ -3104,7 +3109,7 @@ PP.lootData = {
             {253912, "Pattern: Filigreed Shining Gown", "Recipe, Tailoring"},
             {273102, "Blueprint: Cookie's Feast", "Blueprint"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {10402, "Blackened Defias Boots", "Feet, Leather"},
             {10401, "Blackened Defias Gloves", "Hands, Leather"},
             {10400, "Blackened Defias Leggings", "Legs, Leather"},
@@ -3145,7 +3150,7 @@ PP.lootData = {
         {name = "Min'loth the Serpent", npcID = 260274, loot = {
             {271718, "Linken's Boots of Iron", "Feet, Mail"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {287002, "Risen Sentry's Links", "Legs, Mail"},
             {286997, "Depth-Risen Leggings", "Legs, Cloth"},
             {287005, "Sword of Dismemberment", "Two-Hand, Sword"},
@@ -3313,7 +3318,7 @@ PP.lootData = {
             {253984, "Pattern: Filigreed Pearly Circlet", "Recipe, Tailoring"},
             {253986, "Pattern: Filigreed Shining Circlet", "Recipe, Tailoring"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {274092, "Sharpened Cutlery", "Thrown"},
             {1076, "Defias Renegade Ring", "Finger"},
         }},
@@ -3382,7 +3387,7 @@ PP.lootData = {
             {251404, "Plans: Sentinel's Gloves", "Recipe, Blacksmithing"},
             {251405, "Plans: Warder's Gloves", "Recipe, Blacksmithing"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {9425, "Pendulum of Doom", "Two-Hand, Axe"},
             {9431, "Papal Fez", "Head, Cloth"},
             {9396, "Legguards of the Vault", "Legs, Mail"},
@@ -3508,7 +3513,7 @@ PP.lootData = {
             {15730, "Pattern: Red Dragonscale Breastplate", "Recipe, Leatherworking"},
             {13519, "Recipe: Flask of the Titans", "Recipe, Alchemy"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {16696, "Devout Belt", "Waist, Cloth"},
             {16713, "Shadowcraft Belt", "Waist, Leather"},
             {16735, "Bracers of Valor", "Wrist, Plate"},
@@ -3586,7 +3591,7 @@ PP.lootData = {
             {6632, "Feyscale Cloak", "Back, Cloth"},
             {252781, "Pattern: Stormrider's Leather Gloves", "Recipe, Leatherworking"},
         }},
-        {name = "Trash Drops", npcID = nil, loot = {
+        {name = "Trash Drops", npcID = nil, nonBoss = true, loot = {
             {10413, "Gloves of the Fang", "Hands, Leather"},
         }},
     },

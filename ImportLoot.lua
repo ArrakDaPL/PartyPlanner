@@ -19,6 +19,14 @@ local output = {
     "PP.lootData = {",
 }
 local function emit(line) output[#output + 1] = line end
+
+-- The installed journal marks these as probable, but Wowhead Forever records
+-- dungeon drops for all seven (zone 16667).
+local verifiedTerraceDrops = {
+    [287038] = true, [287039] = true, [287040] = true, [287041] = true,
+    [287042] = true, [287043] = true, [287046] = true,
+}
+
 for _, name in ipairs(names) do
     local entries = {}
     for _, boss in ipairs(journal.DB[name].bosses or {}) do
@@ -37,9 +45,15 @@ for _, name in ipairs(names) do
             end
             add(boss.loot)
             add(journal.GetBossSharedLoot(name, boss))
+            if name == "Shaper's Terrace" and boss.trash then
+                for _, item in ipairs(boss.probableLoot or {}) do
+                    if verifiedTerraceDrops[tonumber(item[1])] then add({ item }) end
+                end
+            end
             if #rows > 0 then
-                entries[#entries + 1] = ("        {name = %q, npcID = %s, loot = {"):format(
-                    boss.name, boss.npcID and tostring(boss.npcID) or "nil")
+                local kind = (boss.trash or boss.recipeTab or boss.lootChest) and "nonBoss = true, " or ""
+                entries[#entries + 1] = ("        {name = %q, npcID = %s, %sloot = {"):format(
+                    boss.name, boss.npcID and tostring(boss.npcID) or "nil", kind)
                 for _, row in ipairs(rows) do entries[#entries + 1] = row end
                 entries[#entries + 1] = "        }},"
             end

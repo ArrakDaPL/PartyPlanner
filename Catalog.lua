@@ -34,7 +34,7 @@ function PP.LoadCatalog()
             level = level, minimum = minimum, bracket = minimum and math.floor(minimum / 10) * 10,
         }
         for _, entry in ipairs(encounters) do
-            local boss = { name = entry.name, drops = {} }
+            local boss = { name = entry.name, npcID = entry.npcID, drops = {}, nonBoss = entry.nonBoss }
             local bossID = stableID(tostring(entry.npcID or "") .. "/" .. entry.name)
             for _, item in ipairs(entry.loot) do
                 local key = bossID .. "." .. item[1]
