@@ -696,6 +696,7 @@ function PP.OpenEntry()
     setup()
     entry.loot.scroll:SetVerticalScroll(0)
     entry:Show()
+    entry:Raise()
     PP.Refresh()
 end
 
@@ -718,10 +719,10 @@ SlashCmdList.PARTYPLANNER = function(arg)
     setup()
     if arg:lower():match("^%s*loot%s*$") then
         if PP.selected and choosingDungeon then openDungeon(PP.selected) end
+        PP.CloseEntry()
         main:Show()
-    elseif PP.entered then
-        PP.OpenEntry()
-    else
+        main:Raise()
+    elseif not PP.OpenCurrentDungeonSummary() then
         main:Show()
     end
     PP.Refresh()

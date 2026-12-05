@@ -1,10 +1,10 @@
 # PartyPlanner for WoW Forever
 
-Enable PartyPlanner and type `/pp` to open it. Dungeon-entry summaries reopen with `/pp`, and `/pp loot` opens the browser from anywhere. Party members need PartyPlanner for automatic wish sync. The add-on includes its loot catalog and runs on its own.
+Enable PartyPlanner and type `/pp` to open it. Inside a recognized dungeon, `/pp` opens that dungeon's party wish summary, even if you disabled its automatic popup. Use `/pp loot` to open the loot browser from anywhere. Party members need PartyPlanner for automatic wish sync. The add-on includes its loot catalog and runs on its own.
 
 The dungeon page groups cards by their starting level. Use the 10–30, 30–50, and 50–60 buttons to switch ranges. Each card shows its level range and an icon for each boss with known group wishes or manual requests. Hover over a boss to see the drops and requesters. Partial sync counts show how many party lists have arrived. Click a card to browse the dungeon's loot.
 
-If party wishes do not appear, run `/pp sync` to print local diagnostics and request fresh lists. Run it again after a few seconds to see whether the send and receive counters changed. Both players should use the same alpha build.
+If party wishes do not appear, run `/pp sync` to print local diagnostics and request fresh lists. Run it again after a few seconds to see whether the send and receive counters changed. Both players should use the same build.
 
 ## Catalog provenance
 

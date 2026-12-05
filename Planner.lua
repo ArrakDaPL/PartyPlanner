@@ -373,15 +373,15 @@ function PP.Select(dungeon)
     refresh()
 end
 
-local function checkInstance()
+local function checkInstance(openSummary)
     local inside, kind = IsInInstance()
     if not inside or kind ~= "party" then
         PP.db.visit = nil
         PP.entered = nil
         if PP.CloseEntry then PP.CloseEntry() end
-        return
+        return false
     end
-    local name, _, difficulty, _, _, _, _, instanceID = GetInstanceInfo()
+    local name, _, difficulty, difficultyName, _, _, _, instanceID = GetInstanceInfo()
     local visit = tostring(instanceID or name) .. ":" .. tostring(difficulty)
     if not PP.db.visit or PP.db.visit.key ~= visit then
         PP.db.visit = { key = visit }
@@ -389,20 +389,29 @@ local function checkInstance()
         if PP.CloseEntry then PP.CloseEntry() end
     end
     local dungeon = PP.CurrentDungeon(instanceID, name) or PP.byID[PP.db.visit.dungeon]
-    if not dungeon then return end
+    if not dungeon then return false, true end
     local changed = PP.entered ~= dungeon
     PP.entered = dungeon
     PP.db.visit.dungeon = dungeon.id
-    if changed then
-        PP.entryDifficulty = select(4, GetInstanceInfo())
+    PP.entryDifficulty = difficultyName
+    if changed or openSummary then
         replyUntil = clock() + 4
         PP.Sync(dungeon)
         C_Timer.After(4, refresh)
     end
-    if PP.db.autoOpen ~= false and not PP.db.visit.opened then
+    if openSummary or (PP.db.autoOpen ~= false and not PP.db.visit.opened) then
         PP.db.visit.opened = true
         PP.OpenEntry()
     end
+    return true
+end
+
+function PP.OpenCurrentDungeonSummary()
+    local opened, inside = checkInstance(true)
+    if not opened and inside then
+        print("PartyPlanner: dungeon or wing could not be identified. Choose it from the dungeon page.")
+    end
+    return opened
 end
 
 local function updateWorld()
