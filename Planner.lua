@@ -417,11 +417,17 @@ function PP.NoteParty(dungeon, drop)
     for _, member in pairs(roster) do PP.Note(dungeon, drop, member.name) end
 end
 
-function PP.Clear(dungeon, notes)
+function PP.Clear(dungeon, notes, boss)
     if notes then
         PP.db.notes[dungeon.id] = nil
     else
-        PP.db.wishes[dungeon.id] = nil
+        local wishes = PP.db.wishes[dungeon.id]
+        if boss and wishes then
+            for _, drop in ipairs(boss.drops) do wishes[drop.key] = nil end
+        end
+        if not boss or (wishes and not next(wishes)) then
+            PP.db.wishes[dungeon.id] = nil
+        end
         queue("S", dungeon)
     end
     refresh()

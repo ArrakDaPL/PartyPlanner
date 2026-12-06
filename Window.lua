@@ -483,6 +483,7 @@ local function refreshMain()
         layoutDungeonCards(main.overview)
         return
     end
+    main.clearWishes:SetText(selectedBoss and "Clear Boss Wishes" or "Clear Dungeon Wishes")
     local leftCount, leftY, rightCount, y = 0, 0, 0, 0
     if dungeon then
         for i = 1, #dungeon.bosses + 1 do
@@ -580,7 +581,7 @@ end
 StaticPopupDialogs.PARTYPLANNER_CLEAR = {
     text = "Clear %s for %s?",
     button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true,
-    OnAccept = function(_, data) PP.Clear(data.dungeon, data.notes) end,
+    OnAccept = function(_, data) PP.Clear(data.dungeon, data.notes, data.boss) end,
 }
 
 local function setup()
@@ -635,16 +636,20 @@ local function setup()
     auto:SetScript("OnClick", function(self) PP.db.autoOpen = self:GetChecked() and true or false end)
     local autoText = label(main, "GameFontHighlightSmall", 43, -529)
     autoText:SetText("Auto-open on dungeon entry")
-    local clearWishes = button(main, "Clear My Wishes", 120, 536, -520, function()
+    main.clearWishes = button(main, "Clear Dungeon Wishes", 160, 496, -520, function()
         local dungeon = PP.selected
-        if dungeon then StaticPopup_Show("PARTYPLANNER_CLEAR", "your wishes", dungeon.name, { dungeon = dungeon }) end
+        local boss = selectedBoss
+        if dungeon then
+            StaticPopup_Show("PARTYPLANNER_CLEAR", "your wishes", boss and boss.name or dungeon.name,
+                { dungeon = dungeon, boss = boss })
+        end
     end)
     local clearNotes = button(main, "Clear Manual Notes", 133, 661, -520, function()
         local dungeon = PP.selected
         if dungeon then StaticPopup_Show("PARTYPLANNER_CLEAR", "manual notes", dungeon.name, { dungeon = dungeon, notes = true }) end
     end)
     main.lootControls = { main.dungeon, main.filter, main.bossPreview, main.dungeonPreview,
-        clearWishes, clearNotes }
+        main.clearWishes, clearNotes }
 
     entry = window("PartyPlannerEntry", "Dungeon wishes", 620, 426)
     entry.status = label(entry, "GameFontHighlightSmall", 16, -44)
