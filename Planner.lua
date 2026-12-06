@@ -1,6 +1,6 @@
 local _, PP = ...
 local prefix = "PartyPlanner"
-local version = "1"
+local version = "2"
 local maxParts = 64
 local ubrs = "Upper Blackrock Spire"
 local peer, incoming, jobs, roster = {}, {}, {}, {}
@@ -493,6 +493,24 @@ local function updateWorld()
     refresh()
 end
 
+local function migrateLegacyDrops()
+    for dungeonID, aliases in pairs(PP.legacyDropKeys) do
+        local wishes, notes = PP.db.wishes[dungeonID], PP.db.notes[dungeonID]
+        for oldKey, newKey in pairs(aliases) do
+            if wishes and wishes[oldKey] then
+                wishes[newKey], wishes[oldKey] = true, nil
+            end
+            if notes and notes[oldKey] then
+                notes[newKey] = notes[newKey] or {}
+                for key, name in pairs(notes[oldKey]) do
+                    notes[newKey][key] = notes[newKey][key] or name
+                end
+                notes[oldKey] = nil
+            end
+        end
+    end
+end
+
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE",
     "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "CHAT_MSG_ADDON", "GET_ITEM_INFO_RECEIVED" }) do
@@ -508,6 +526,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         sent = {}
         sendCount, receiveCount, completeCount = 0, 0, 0
         PP.LoadCatalog()
+        migrateLegacyDrops()
         PP.selected = PP.byID[PP.db.selected] or PP.dungeons[1]
         if PP.CreateMinimapButton then PP.CreateMinimapButton() end
         if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then

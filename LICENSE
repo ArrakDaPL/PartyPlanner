@@ -2,9 +2,9 @@ MIT License
 
 Copyright (c) 2026 ArrakDaPL
 
-This license applies to PartyPlanner's original code and documentation.
-Third-party data and material retain their respective terms. See
-DATA-SOURCES.md and the notices in the catalog files.
+This MIT license applies to PartyPlanner's original code and documentation.
+The combined distribution with the AtlasLoot-derived catalog follows GPL
+version 2. See LICENSE-AtlasLoot.txt and DATA-SOURCES.md.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

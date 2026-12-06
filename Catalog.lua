@@ -1,6 +1,6 @@
 local _, PP = ...
 
--- A deterministic wire ID based on the journal's canonical key, independent of order or locale.
+-- A deterministic wire ID based on the canonical key, independent of order or locale.
 local function stableID(name)
     local value = 0
     for i = 1, #name do
@@ -11,23 +11,12 @@ end
 
 PP.dungeons, PP.byName, PP.byID = {}, {}, {}
 
-local armor = { Cloth = true, Leather = true, Mail = true, Plate = true }
-local function category(slot)
-    local material = slot:match(", (%a+)$")
-    if armor[material] then return material end
-    if slot == "Trinket" or slot == "Finger" or slot == "Neck" or slot == "Ring" or slot == "Back" then
-        return "Accessories"
-    end
-    if slot:match("^Main Hand") or slot:match("^One.Hand") or slot:match("^Two.Hand") or
-        slot:match("^Ranged") or slot:match("^Thrown") or slot:match("^Off.Hand,") then
-        return "Weapons"
-    end
-    return "Other"
-end
+local armor = { "Cloth", "Leather", "Mail", "Plate" }
+local accessories = { INVTYPE_TRINKET = true, INVTYPE_FINGER = true, INVTYPE_NECK = true, INVTYPE_CLOAK = true }
+local requestedItems = {}
 
 function PP.LoadCatalog()
     for name, encounters in pairs(PP.lootData) do
-        local additional = PP.additionalLoot and PP.additionalLoot[name]
         local level = encounters.level or ""
         local minimum = tonumber(level:match("^%d+"))
         local dungeon = {
@@ -37,21 +26,14 @@ function PP.LoadCatalog()
         for _, entry in ipairs(encounters) do
             local boss = { name = entry.name, npcID = entry.npcID, drops = {}, nonBoss = entry.nonBoss }
             local bossID = stableID(tostring(entry.npcID or "") .. "/" .. entry.name)
-            local function addDrops(items)
-                for _, item in ipairs(items or {}) do
-                    local key = bossID .. "." .. item[1]
-                    if not dungeon.drops[key] then
-                        local drop = {
-                            key = key, id = item[1], name = item[2], slot = item[3],
-                            category = category(item[3]), boss = boss,
-                        }
-                        dungeon.drops[key] = drop
-                        boss.drops[#boss.drops + 1] = drop
-                    end
+            for _, itemID in ipairs(entry.loot) do
+                local key = bossID .. "." .. itemID
+                if not dungeon.drops[key] then
+                    local drop = { key = key, id = itemID, boss = boss }
+                    dungeon.drops[key] = drop
+                    boss.drops[#boss.drops + 1] = drop
                 end
             end
-            addDrops(entry.loot)
-            addDrops(additional and additional[entry.name])
             dungeon.bosses[#dungeon.bosses + 1] = boss
         end
         PP.dungeons[#PP.dungeons + 1] = dungeon
@@ -113,19 +95,27 @@ end
 
 function PP.Item(drop)
     local getInfo = C_Item and C_Item.GetItemInfo or GetItemInfo
-    local name, link, _, _, _, _, _, _, _, icon, _, classID, subclassID = getInfo(drop.id)
-    if not icon then
+    local name, link, _, _, _, _, subtype, _, equipLoc, icon, _, classID, subclassID = getInfo(drop.id)
+    if not name and not requestedItems[drop.id] and C_Item and C_Item.RequestLoadItemDataByID then
+        requestedItems[drop.id] = true
+        C_Item.RequestLoadItemDataByID(drop.id)
+    end
+    if not classID then
         local getInstant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
         if getInstant then
-            local _, _, _, _, instantIcon, instantClass, instantSubclass = getInstant(drop.id)
-            icon, classID, subclassID = instantIcon, instantClass, instantSubclass
+            local _, _, instantSubtype, instantEquipLoc, instantIcon, instantClass, instantSubclass = getInstant(drop.id)
+            subtype, equipLoc, icon, classID, subclassID = instantSubtype, instantEquipLoc, instantIcon, instantClass, instantSubclass
         end
     end
-    local group = drop.category
+    local group = "Other"
     if classID == 2 then
         group = "Weapons"
-    elseif classID == 4 and subclassID and subclassID >= 1 and subclassID <= 4 and group ~= "Accessories" then
-        group = ({ "Cloth", "Leather", "Mail", "Plate" })[subclassID]
+    elseif accessories[equipLoc] then
+        group = "Accessories"
+    elseif classID == 4 then
+        group = armor[subclassID] or group
     end
-    return name or drop.name or ("Item #" .. drop.id), link, icon or 134400, group
+    local slot = equipLoc and _G[equipLoc] or subtype or ""
+    if armor[subclassID] == group and slot ~= "" then slot = slot .. ", " .. group end
+    return name or PP.itemNameFallbacks[drop.id] or ("Item #" .. drop.id), link, icon or 134400, group, slot
 end

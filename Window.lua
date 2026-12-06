@@ -130,14 +130,14 @@ end
 
 local function itemRow(list, index, y, dungeon, drop, requesters, browse)
     local widget = row(list, index, y, 56)
-    local name, link, icon = PP.Item(drop)
+    local name, link, icon, _, slot = PP.Item(drop)
     widget.icon:SetTexture(icon)
     widget.icon:Show()
     widget.name:SetWidth(list.width - (browse and 153 or 40))
     widget.detail:SetWidth(list.width - (browse and 153 or 40))
     widget.detail:SetMaxLines(2)
     widget.name:SetText((name:gsub("|", "||")))
-    local detail = browse and drop.slot or ""
+    local detail = browse and slot or ""
     if #requesters > 0 then
         if detail ~= "" then detail = detail .. "  /  " end
         detail = detail .. table.concat(requesters, ", ")
@@ -303,8 +303,8 @@ local function bossIcon(card, dungeon, boss)
         icon.portrait = icon:CreateTexture(nil, "ARTWORK")
         icon.portrait:SetAllPoints()
         icon:SetScript("OnClick", function() openDungeon(dungeon, boss) end)
-        icon:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local function showTooltip(self)
+            if not GameTooltip:IsOwned(self) then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
             GameTooltip:SetText(boss.name)
             for _, drop in ipairs(boss.drops) do
                 local requesters = PP.Requesters(dungeon, drop)
@@ -314,7 +314,8 @@ local function bossIcon(card, dungeon, boss)
                 end
             end
             GameTooltip:Show()
-        end)
+        end
+        icon:SetScript("OnEnter", showTooltip)
         local function hideTooltip(self)
             if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
         end
@@ -323,6 +324,7 @@ local function bossIcon(card, dungeon, boss)
         card.icons[boss] = icon
     end
     drawBossIcon(icon.portrait, boss)
+    if GameTooltip:IsOwned(icon) then icon:GetScript("OnEnter")(icon) end
     return icon
 end
 
