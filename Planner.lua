@@ -100,6 +100,7 @@ local function refreshRoster()
         local current = members[key]
         if current and current.guid == previous.guid then
             retained = true
+            if not transportChanged then current.responded = previous.responded end
         else
             peer[key], incoming[key] = nil, nil
             changed = true
@@ -248,7 +249,17 @@ local function receive(message, distribution, sender)
     -- Alpha 1 used pipes and an empty final field for an empty list.
     if message:sub(2, 2) == "|" then message = message:gsub("|", ":") end
     local request = message:match("^" .. version .. ":Q:(%d+)$")
-    if PP.byID[request] then queue("S", PP.byID[request]); return end
+    local requestedDungeon = PP.byID[request]
+    if requestedDungeon then
+        if canSync(requestedDungeon) then
+            queue("S", requestedDungeon)
+            if not roster[who].responded then
+                roster[who].responded = true
+                refresh()
+            end
+        end
+        return
+    end
 
     local id, seqText, indexText, totalText, body =
         message:match("^" .. version .. ":S:(%d+):(%d+):(%d+):(%d+):([%d.,%-]*)$")
@@ -278,8 +289,13 @@ local function receive(message, distribution, sender)
         incoming[who][id] = assembly
     end
     if assembly.seq ~= seq or assembly.total ~= total or assembly.chunks[index] then return end
+    local firstResponse = not roster[who].responded
+    roster[who].responded = true
     assembly.chunks[index], assembly.count = parsed, assembly.count + 1
-    if assembly.count ~= total then return end
+    if assembly.count ~= total then
+        if firstResponse then refresh() end
+        return
+    end
     local items = {}
     for _, chunk in ipairs(assembly.chunks) do
         for key in pairs(chunk) do items[key] = true end
@@ -301,6 +317,33 @@ function PP.Status(dungeon)
     return (clock() < replyUntil and "Waiting for replies  /  " or "Partial results  /  ") .. status
 end
 
+function PP.SyncRoster(dungeon)
+    local members, replied = {}, 0
+    for who, member in pairs(roster) do
+        local lists = peer[who]
+        local synced = false
+        if dungeon then
+            synced = not not (canSync(dungeon) and lists and lists[dungeon.id])
+        elseif lists then
+            synced = true
+            for _, choice in ipairs(PP.dungeons) do
+                if canSync(choice) and not lists[choice.id] then
+                    synced = false
+                    break
+                end
+            end
+        end
+        if synced then replied = replied + 1 end
+        members[#members + 1] = { name = member.name, synced = synced, responded = member.responded }
+    end
+    table.sort(members, function(a, b) return a.name < b.name end)
+    local count = #members
+    if count > 0 and ownName then
+        table.insert(members, 1, { name = ownName .. " (you)", synced = true })
+    end
+    return members, replied, count, dungeon and dungeon.name or (ubrsOnly and ubrs or "All dungeons")
+end
+
 function PP.DungeonProgress(dungeon)
     local bosses = {}
     local function include(items)
@@ -317,8 +360,7 @@ function PP.DungeonProgress(dungeon)
         local list = peer[who] and peer[who][dungeon.id]
         if list then include(list.items) end
     end
-    local replied, count = partyReplies(dungeon)
-    return bosses, replied, count
+    return bosses
 end
 
 function PP.Mine(dungeon, drop)
@@ -467,6 +509,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         sendCount, receiveCount, completeCount = 0, 0, 0
         PP.LoadCatalog()
         PP.selected = PP.byID[PP.db.selected] or PP.dungeons[1]
+        if PP.CreateMinimapButton then PP.CreateMinimapButton() end
         if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
             local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix, prefix)
             registration = ok and tostring(result) or "failed"

@@ -9,8 +9,21 @@ local levelBands = {
 local selectedBand = levelBands[1]
 local main, entry, notes, preview
 local noteDungeon, noteDrop, previewDungeon, previewBoss
-local dirtyItems, lastChat = false, -10
+local dirtyItems = false
 local drawBossIcon
+local hasDungeonAtlas
+
+function PP.SetDungeonIcon(texture)
+    if hasDungeonAtlas == nil then
+        hasDungeonAtlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("Dungeon") ~= nil
+        hasDungeonAtlas = not not hasDungeonAtlas
+    end
+    if hasDungeonAtlas then
+        texture:SetAtlas("Dungeon")
+    else
+        texture:SetTexture("Interface\\Icons\\INV_Misc_Rune_01")
+    end
+end
 
 local function button(parent, text, width, x, y, callback)
     local widget = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -194,9 +207,9 @@ local function bossHeading(list, index, y, boss)
     end)
 end
 
-local function summary(list, dungeon)
+local function summary(list, dungeon, onlyBoss)
     local count, y = 0, 0
-    eachWanted(dungeon, nil, function(boss)
+    eachWanted(dungeon, onlyBoss, function(boss)
         count = count + 1
         bossHeading(list, count, y, boss)
         y = y + 26
@@ -213,48 +226,12 @@ local function summary(list, dungeon)
     endList(list, count, y)
 end
 
-local function truncate(text, limit)
-    if #text <= limit then return text end
-    local cut = limit - 3
-    while text:byte(cut + 1) >= 128 and text:byte(cut + 1) < 192 do cut = cut - 1 end
-    return text:sub(1, cut) .. "..."
-end
-
-local function chatLines(dungeon, onlyBoss)
-    local plain, linked = {}, {}
-    eachWanted(dungeon, onlyBoss, function() end, function(boss, drop, names)
-        local name, link = PP.Item(drop)
-        name = truncate(name:gsub("|", ""), 65)
-        if not link or #link > 140 then link = name end
-        local heading = truncate(boss.name:gsub("|", ""), 56) .. " - "
-        local start = heading .. link
-        local suffix = table.concat(names, ", ")
-        plain[#plain + 1] = heading .. name .. " - " .. suffix
-        local line = start
-        local separator = " - "
-        for _, requester in ipairs(names) do
-            if #line + #separator + #requester > 240 then
-                linked[#linked + 1] = line
-                line, separator = "  " .. name, " - "
-            end
-            line = line .. separator .. requester
-            separator = ", "
-        end
-        linked[#linked + 1] = line
-    end)
-    return plain, linked
-end
-
 local function openPreview(dungeon, boss)
     previewDungeon, previewBoss = dungeon, boss
-    local plain, linked = chatLines(dungeon, boss)
-    preview.messages, preview.nextLine = linked, 1
     preview.title:SetText(boss and (boss.name .. " wishes") or (dungeon.name .. " wishes"))
-    preview.input:SetText(#plain > 0 and table.concat(plain, "\n") or "No wishes to share.")
-    preview.scroll:SetVerticalScroll(0)
-    preview.status:SetText(#linked > 0 and (#linked .. " chat lines ready") or "No chat lines ready")
-    preview.send:SetEnabled(#linked > 0)
+    preview.loot.scroll:SetVerticalScroll(0)
     preview:Show()
+    PP.Refresh()
 end
 
 local function openDungeon(dungeon, boss)
@@ -349,9 +326,57 @@ local function bossIcon(card, dungeon, boss)
     return icon
 end
 
+local function syncIndicator(parent, x, y)
+    local indicator = CreateFrame("Frame", nil, parent)
+    indicator:SetSize(150, 20)
+    indicator:SetPoint("BOTTOMRIGHT", x, y)
+    indicator:EnableMouse(true)
+    indicator.text = indicator:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    indicator.text:SetPoint("RIGHT")
+    local function showRoster(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+        GameTooltip:SetText(self.scope .. " sync")
+        local synced = "|TInterface\\RaidFrame\\ReadyCheck-Ready:15:15:0:0|t"
+        local pending = "|TInterface\\AddOns\\PartyPlanner\\SyncPending.tga:15:15:0:0|t"
+        local noResponse = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:15:15:0:0|t"
+        local function line(member)
+            local icon = member.synced and synced or (member.responded and pending or noResponse)
+            return icon .. " " .. member.name:gsub("|", "||")
+        end
+        for i = 1, math.min(5, #self.members) do
+            local second = self.members[i + 5]
+            if #self.members > 5 then
+                GameTooltip:AddDoubleLine(line(self.members[i]), second and line(second) or "", 1, 1, 1, 1, 1, 1)
+            else
+                GameTooltip:AddLine(line(self.members[i]), 1, 1, 1)
+            end
+        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Legend", 0.75, 0.75, 0.75)
+        GameTooltip:AddLine(synced .. " Synced", 1, 1, 1)
+        GameTooltip:AddLine(pending .. " Unsynced", 1, 1, 1)
+        GameTooltip:AddLine(noResponse .. " No PP", 1, 1, 1)
+        GameTooltip:Show()
+    end
+    indicator:SetScript("OnEnter", showRoster)
+    local function hideRoster(self)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end
+    indicator:SetScript("OnLeave", hideRoster)
+    indicator:SetScript("OnHide", hideRoster)
+    indicator.update = function(self, dungeon)
+        local members, synced, total, scope = PP.SyncRoster(dungeon)
+        self.members, self.scope = members, scope
+        self:SetShown(total > 0)
+        if total == 0 then return end
+        self.text:SetText(("%d/%d synced"):format(synced, total))
+        if GameTooltip:IsOwned(self) then showRoster(self) end
+    end
+    return indicator
+end
+
 local function buildDungeonCards(list)
     local width = (list.width - 20) / 3
-    local atlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("Dungeon")
     list.cards, list.headings = {}, {}
     for _, dungeon in ipairs(PP.dungeons) do
         local bracket = dungeon.bracket or "unknown"
@@ -373,16 +398,13 @@ local function buildDungeonCards(list)
         local icon = card:CreateTexture(nil, "ARTWORK")
         icon:SetSize(31, 31)
         icon:SetPoint("TOPLEFT", 12, -13)
-        if atlas then icon:SetAtlas("Dungeon") else icon:SetTexture("Interface\\Icons\\INV_Misc_Rune_01") end
+        PP.SetDungeonIcon(icon)
         local title = label(card, "GameFontHighlight", 51, -11)
         title:SetWidth(width - 59)
         title:SetMaxLines(2)
         title:SetText(dungeon.name)
         local level = label(card, "GameFontDisableSmall", 51, -41)
         level:SetText(dungeon.level)
-        card.sync = label(card, "GameFontDisableSmall", 0, 0)
-        card.sync:ClearAllPoints()
-        card.sync:SetPoint("BOTTOMRIGHT", -10, 8)
         card:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(0.75, 0.59, 0.34, 1) end)
         card:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(0.20, 0.29, 0.39, 1) end)
         card:SetScript("OnClick", function() openDungeon(dungeon) end)
@@ -412,7 +434,7 @@ local function layoutDungeonCards(list)
                 heading:SetPoint("TOPLEFT", 0, -y)
                 y, column, rowHeight, lastBracket = y + 24, 0, 0, bracket
             end
-            local needed, replied, count = PP.DungeonProgress(dungeon)
+            local needed = PP.DungeonProgress(dungeon)
             for boss, icon in pairs(card.icons) do
                 if not needed[boss] then icon:Hide() end
             end
@@ -427,9 +449,7 @@ local function layoutDungeonCards(list)
                 end
             end
             local lines = math.max(2, math.ceil(icons / 8))
-            local pending = replied < count
-            local height = 75 + lines * 28
-            card.sync:SetText(pending and ("%d/%d synced"):format(replied, count) or "")
+            local height = 62 + lines * 28
             card:ClearAllPoints()
             card:SetPoint("TOPLEFT", column * (width + gap), -y)
             card:SetHeight(height)
@@ -451,6 +471,8 @@ local function refreshMain()
     main.right.scroll:SetShown(not choosingDungeon)
     for _, control in ipairs(main.lootControls) do control:SetShown(not choosingDungeon) end
     for _, tab in ipairs(main.overviewTabs) do tab:SetShown(choosingDungeon) end
+    local syncDungeon = not choosingDungeon and dungeon or nil
+    main.sync:update(syncDungeon)
     if choosingDungeon then
         for i, band in ipairs(levelBands) do
             if band == selectedBand then main.overviewTabs[i]:LockHighlight()
@@ -459,8 +481,6 @@ local function refreshMain()
         layoutDungeonCards(main.overview)
         return
     end
-    main.filter:SetText(filters[filter])
-    main.status:SetText(dungeon and PP.Status(dungeon) or "No dungeon loot available")
     local leftCount, leftY, rightCount, y = 0, 0, 0, 0
     if dungeon then
         for i = 1, #dungeon.bosses + 1 do
@@ -522,8 +542,12 @@ function PP.Refresh()
     if entry:IsShown() and PP.entered then
         entry.title:SetText(PP.entered.name .. " wishes")
         local difficulty = PP.entryDifficulty
-        entry.status:SetText((difficulty and difficulty ~= "" and (difficulty .. "  /  ") or "") .. PP.Status(PP.entered))
+        entry.status:SetText(difficulty or "")
+        entry.sync:update(PP.entered)
         summary(entry.loot, PP.entered)
+    end
+    if preview:IsShown() then
+        summary(preview.loot, previewDungeon, previewBoss)
     end
     if notes:IsShown() then
         local name = PP.Item(noteDrop)
@@ -543,7 +567,7 @@ function PP.Refresh()
 end
 
 function PP.RefreshItems()
-    if dirtyItems or not main or not (main:IsShown() or entry:IsShown()) then return end
+    if dirtyItems or not main or not (main:IsShown() or entry:IsShown() or preview:IsShown()) then return end
     dirtyItems = true
     C_Timer.After(0.25, function()
         dirtyItems = false
@@ -565,10 +589,18 @@ local function setup()
         PP.SetOverview(true)
         PP.Refresh()
     end)
-    main.filter = button(main, "All Loot", 120, 282, -46, function()
-        filter = filter % #filters + 1
-        main.right.scroll:SetVerticalScroll(0)
-        PP.Refresh()
+    main.filter = CreateFrame("DropdownButton", nil, main, "WowStyle1DropdownTemplate")
+    main.filter:SetSize(120, 24)
+    main.filter:SetPoint("TOPLEFT", 282, -46)
+    main.filter:SetupMenu(function(_, menu)
+        for i, name in ipairs(filters) do
+            local choice = i
+            menu:CreateRadio(name, function() return filter == choice end, function()
+                filter = choice
+                main.right.scroll:SetVerticalScroll(0)
+                PP.Refresh()
+            end)
+        end
     end)
     main.bossPreview = button(main, "Boss Summary", 125, 410, -46, function()
         if selectedBoss then openPreview(PP.selected, selectedBoss) end
@@ -594,7 +626,7 @@ local function setup()
     buildDungeonCards(main.overview)
     main:SetScript("OnShow", function() PP.SetOverview(choosingDungeon) end)
     main:SetScript("OnHide", function() PP.SetOverview(false) end)
-    main.status = label(main, "GameFontHighlightSmall", 16, -502)
+    main.sync = syncIndicator(main, -17, 35)
     local auto = CreateFrame("CheckButton", nil, main, "UICheckButtonTemplate")
     auto:SetPoint("TOPLEFT", 12, -518)
     auto:SetChecked(PP.db.autoOpen ~= false)
@@ -610,10 +642,11 @@ local function setup()
         if dungeon then StaticPopup_Show("PARTYPLANNER_CLEAR", "manual notes", dungeon.name, { dungeon = dungeon, notes = true }) end
     end)
     main.lootControls = { main.dungeon, main.filter, main.bossPreview, main.dungeonPreview,
-        main.status, clearWishes, clearNotes }
+        clearWishes, clearNotes }
 
     entry = window("PartyPlannerEntry", "Dungeon wishes", 620, 426)
     entry.status = label(entry, "GameFontHighlightSmall", 16, -44)
+    entry.sync = syncIndicator(entry, -18, 16)
     entry.loot = scroller(entry, 14, -68, 572, 306)
     button(entry, "Browse Loot", 118, 16, -386, function()
         if PP.entered then
@@ -623,10 +656,6 @@ local function setup()
             PP.Refresh()
         end
     end)
-    button(entry, "Chat Preview", 118, 142, -386, function()
-        if PP.entered then openPreview(PP.entered) end
-    end)
-
     notes = window("PartyPlannerNotes", "Manual requests", 470, 262, "FULLSCREEN_DIALOG")
     notes.list = scroller(notes, 12, -47, 425, 128)
     notes.input = CreateFrame("EditBox", nil, notes, "InputBoxTemplate")
@@ -648,48 +677,8 @@ local function setup()
     button(notes, "Remove Name", 112, 118, -227, function() editNote(true) end)
     button(notes, "Add Current Party", 144, 238, -227, function() PP.NoteParty(noteDungeon, noteDrop) end)
 
-    preview = window("PartyPlannerPreview", "Chat Preview", 575, 340, "FULLSCREEN_DIALOG")
-    local textArea = scroller(preview, 20, -48, 510, 222)
-    preview.input = CreateFrame("EditBox", nil, textArea.child)
-    preview.input:SetPoint("TOPLEFT")
-    preview.input:SetWidth(510)
-    preview.input:SetMultiLine(true)
-    preview.input:SetAutoFocus(false)
-    preview.input:SetFontObject("ChatFontNormal")
-    preview.input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    preview.input:SetScript("OnTextChanged", function(self, userInput)
-        if userInput then
-            local plain = chatLines(previewDungeon, previewBoss)
-            self:SetText(#plain > 0 and table.concat(plain, "\n") or "No wishes to share.")
-        end
-        textArea.child:SetHeight(math.max(222, self:GetHeight()))
-    end)
-    preview.scroll = textArea.scroll
-    preview.status = label(preview, "GameFontHighlightSmall", 154, -293)
-    button(preview, "Select Text", 120, 19, -282, function()
-        preview.input:SetFocus()
-        preview.input:HighlightText()
-    end)
-    preview.send = button(preview, "Send Next Line", 118, 433, -282, function()
-        local line = preview.messages[preview.nextLine]
-        if not line then return end
-        local distribution = IsInGroup(LE_PARTY_CATEGORY_INSTANCE) and not IsInRaid(LE_PARTY_CATEGORY_INSTANCE)
-            and "INSTANCE_CHAT" or IsInGroup() and not IsInRaid() and "PARTY"
-        if not distribution then
-            preview.status:SetText("Join a party to send.")
-            return
-        end
-        if GetTime() - lastChat < 1.5 then
-            preview.status:SetText("Wait a moment before sending again.")
-            return
-        end
-        local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
-        send(line, distribution)
-        lastChat = GetTime()
-        preview.nextLine = preview.nextLine + 1
-        preview.status:SetText((preview.nextLine - 1) .. "/" .. #preview.messages .. " lines sent")
-        preview.send:SetEnabled(preview.nextLine <= #preview.messages)
-    end)
+    preview = window("PartyPlannerPreview", "Wishlist Summary", 620, 340, "FULLSCREEN_DIALOG")
+    preview.loot = scroller(preview, 14, -48, 572, 272)
 end
 
 function PP.OpenEntry()
