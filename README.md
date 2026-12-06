@@ -8,8 +8,8 @@ Made with GPT Codex.
 
 1. Extract the `PartyPlanner` folder into `World of Warcraft/_forever_/Interface/AddOns/` and enable it in game.
 2. Type `/pp` to browse dungeons or open the wish summary for your current dungeon.
-3. Click **I Want This** beside a drop to add it to your wishlist. Use `/pp loot` to open the loot browser from anywhere.
+3. Click **I Want This** beside a drop to add it to your wishlist. Use `/pp loot` to open the loot browser or `/pp sync` to request an update.
 
-![PartyPlanner's dungeon page showing boss portraits and wishlist tooltips](https://raw.githubusercontent.com/ArrakDaPL/PartyPlanner/v1.2.0/screenshot.png)
+![PartyPlanner's dungeon page showing boss portraits and wishlist tooltips](https://raw.githubusercontent.com/ArrakDaPL/PartyPlanner/v1.2.0/ppscreenshot.png)
 
 [Loot data sources and credits](DATA-SOURCES.md)
