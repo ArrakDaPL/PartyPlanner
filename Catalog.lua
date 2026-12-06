@@ -27,6 +27,7 @@ end
 
 function PP.LoadCatalog()
     for name, encounters in pairs(PP.lootData) do
+        local additional = PP.additionalLoot and PP.additionalLoot[name]
         local level = encounters.level or ""
         local minimum = tonumber(level:match("^%d+"))
         local dungeon = {
@@ -36,15 +37,21 @@ function PP.LoadCatalog()
         for _, entry in ipairs(encounters) do
             local boss = { name = entry.name, npcID = entry.npcID, drops = {}, nonBoss = entry.nonBoss }
             local bossID = stableID(tostring(entry.npcID or "") .. "/" .. entry.name)
-            for _, item in ipairs(entry.loot) do
-                local key = bossID .. "." .. item[1]
-                local drop = {
-                    key = key, id = item[1], name = item[2], slot = item[3],
-                    category = category(item[3]), boss = boss,
-                }
-                dungeon.drops[key] = drop
-                boss.drops[#boss.drops + 1] = drop
+            local function addDrops(items)
+                for _, item in ipairs(items or {}) do
+                    local key = bossID .. "." .. item[1]
+                    if not dungeon.drops[key] then
+                        local drop = {
+                            key = key, id = item[1], name = item[2], slot = item[3],
+                            category = category(item[3]), boss = boss,
+                        }
+                        dungeon.drops[key] = drop
+                        boss.drops[#boss.drops + 1] = drop
+                    end
+                end
             end
+            addDrops(entry.loot)
+            addDrops(additional and additional[entry.name])
             dungeon.bosses[#dungeon.bosses + 1] = boss
         end
         PP.dungeons[#PP.dungeons + 1] = dungeon
