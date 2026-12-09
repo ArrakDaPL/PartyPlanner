@@ -78,7 +78,7 @@ local function scroller(parent, x, y, width, height)
     return { child = child, rows = {}, scroll = scroll, width = width, collapsed = {} }
 end
 
-local function row(list, index, y, height)
+local function row(list, index, y, height, removableDrop)
     local widget = list.rows[index]
     if not widget then
         widget = CreateFrame("Button", nil, list.child)
@@ -106,6 +106,10 @@ local function row(list, index, y, height)
     widget.icon:Hide()
     widget.star:Hide()
     widget.wantedMark:Hide()
+    if widget.removeWish and (not removableDrop or widget.removableDrop ~= removableDrop) then
+        widget.removeWish:Hide()
+    end
+    widget.removableDrop = removableDrop
     if widget.bossPortrait then widget.bossPortrait:Hide() end
     widget.detail:SetText("")
     widget.name:SetTextColor(1, 1, 1)
@@ -129,12 +133,14 @@ local function openNote(dungeon, drop)
 end
 
 local function itemRow(list, index, y, dungeon, drop, requesters, browse)
-    local widget = row(list, index, y, 56)
+    local wanted = PP.Mine(dungeon, drop)
+    local widget = row(list, index, y, 56, not browse and wanted and drop or nil)
     local name, link, icon, _, slot = PP.Item(drop)
+    local textInset = browse and 153 or (wanted and 72 or 40)
     widget.icon:SetTexture(icon)
     widget.icon:Show()
-    widget.name:SetWidth(list.width - (browse and 153 or 40))
-    widget.detail:SetWidth(list.width - (browse and 153 or 40))
+    widget.name:SetWidth(list.width - textInset)
+    widget.detail:SetWidth(list.width - textInset)
     widget.detail:SetMaxLines(2)
     widget.name:SetText((name:gsub("|", "||")))
     local detail = browse and slot or ""
@@ -161,12 +167,33 @@ local function itemRow(list, index, y, dungeon, drop, requesters, browse)
         end
     end)
     if browse then
-        local wanted = PP.Mine(dungeon, drop)
         widget.star:SetText(wanted and "Wanted" or "I Want This")
         widget.star:SetNormalFontObject(wanted and GameFontGreen or GameFontNormal)
         widget.wantedMark:SetShown(not not wanted)
         widget.star:SetScript("OnClick", function() PP.Toggle(dungeon, drop) end)
         widget.star:Show()
+    elseif wanted then
+        if not widget.removeWish then
+            local remove = CreateFrame("Button", nil, widget, "UIPanelCloseButton")
+            remove:RegisterForClicks("LeftButtonUp")
+            remove:SetSize(24, 24)
+            remove:SetPoint("RIGHT", -4, 0)
+            remove:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText("Remove my wish")
+                GameTooltip:Show()
+            end)
+            local function hideTooltip(self)
+                if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+            end
+            remove:SetScript("OnLeave", hideTooltip)
+            remove:SetScript("OnHide", hideTooltip)
+            widget.removeWish = remove
+        end
+        widget.removeWish:SetScript("OnClick", function()
+            if PP.Mine(dungeon, drop) then PP.Toggle(dungeon, drop) end
+        end)
+        widget.removeWish:Show()
     end
 end
 
