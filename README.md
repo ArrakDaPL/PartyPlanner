@@ -12,6 +12,6 @@ Plan dungeon loot with your group in World of Warcraft: Forever. Browse drops, m
 
 ## Credits
 
-PartyPlanner was built in collaboration with OpenAI Codex. ArrakDaPL led the design and tested the addon in game, and Codex helped implement and refine it.
+Vibe codex with OpenAI Codex.
 
 The current catalog is based on AtlasLoot Classic Forever. [Loot data sources and license](DATA-SOURCES.md)
