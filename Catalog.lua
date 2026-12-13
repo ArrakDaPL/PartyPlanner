@@ -9,7 +9,7 @@ local function stableID(name)
     return string.format("%.0f", value)
 end
 
-PP.dungeons, PP.byName, PP.byID = {}, {}, {}
+PP.dungeons, PP.raids, PP.byName, PP.byID = {}, {}, {}, {}
 
 local armor = { "Cloth", "Leather", "Mail", "Plate" }
 local accessories = { INVTYPE_TRINKET = true, INVTYPE_FINGER = true, INVTYPE_NECK = true, INVTYPE_CLOAK = true }
@@ -22,6 +22,7 @@ function PP.LoadCatalog()
         local dungeon = {
             name = name, id = stableID(name), bosses = {}, drops = {},
             level = level, minimum = minimum, bracket = minimum and math.floor(minimum / 10) * 10,
+            raidSize = encounters.raidSize,
         }
         for _, entry in ipairs(encounters) do
             local boss = { name = entry.name, npcID = entry.npcID, drops = {}, nonBoss = entry.nonBoss }
@@ -36,13 +37,17 @@ function PP.LoadCatalog()
             end
             dungeon.bosses[#dungeon.bosses + 1] = boss
         end
-        PP.dungeons[#PP.dungeons + 1] = dungeon
+        local catalog = dungeon.raidSize and PP.raids or PP.dungeons
+        catalog[#catalog + 1] = dungeon
         PP.byName[name], PP.byID[dungeon.id] = dungeon, dungeon
     end
     table.sort(PP.dungeons, function(a, b)
         local first, second = a.minimum or math.huge, b.minimum or math.huge
         if first ~= second then return first < second end
         return a.name < b.name
+    end)
+    table.sort(PP.raids, function(a, b)
+        return a.raidSize < b.raidSize or (a.raidSize == b.raidSize and a.name < b.name)
     end)
 end
 
@@ -55,6 +60,12 @@ local instances = {
     [2959] = "City of Dalaran", [2970] = "The Drowned City", [2974] = "Blackmaw Hold",
     [2994] = "Alcaz Prison", [2998] = "Excavation Site: Wetlands", [2999] = "Ruins of Lordaeron",
     [3001] = "Shaper's Terrace", [3039] = "Krol'dok Stronghold", [3065] = "Hall of Thanes",
+}
+
+local raidAliases = {
+    ["The Barrow Deeps"] = "Barrow Deeps",
+    ["Mount Hyjal"] = "Hyjal Summit",
+    ["Onyxia’s Lair"] = "Onyxia's Lair",
 }
 
 local wingMaps = {
@@ -76,7 +87,7 @@ local spireZones = {
 }
 
 function PP.CurrentDungeon(instanceID, instanceName)
-    local dungeon = PP.byName[instances[instanceID]] or PP.byName[instanceName]
+    local dungeon = PP.byName[instances[instanceID]] or PP.byName[instanceName] or PP.byName[raidAliases[instanceName]]
     if dungeon then return dungeon end
     local subzone = GetSubZoneText and GetSubZoneText()
     if instanceID == 229 then

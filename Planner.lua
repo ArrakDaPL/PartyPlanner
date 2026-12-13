@@ -5,7 +5,7 @@ local maxParts = 64
 local ubrs = "Upper Blackrock Spire"
 local peer, incoming, jobs, roster = {}, {}, {}, {}
 local channel, sent, active, ownName, ownKey
-local ubrsOnly
+local raidGroup, groupSize
 local clock = GetTime
 local replyUntil = 0
 local worldReady = false
@@ -48,7 +48,7 @@ local function refresh()
 end
 
 local function canSync(dungeon)
-    return channel and dungeon and (not ubrsOnly or dungeon.name == ubrs)
+    return channel and dungeon and (dungeon.raidSize or not raidGroup or (groupSize <= 10 and dungeon.name == ubrs))
 end
 
 local function queue(command, dungeon, overviewOnly)
@@ -70,12 +70,12 @@ local function refreshRoster()
     local members = {}
     local inInstanceGroup = LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
     local category = inInstanceGroup and LE_PARTY_CATEGORY_INSTANCE or LE_PARTY_CATEGORY_HOME
-    local nextChannel, raidGroup, unitCount
+    local nextChannel, nextRaidGroup, unitCount
     if IsInGroup(category) then
-        raidGroup = IsInRaid(category)
-        if raidGroup then
+        nextRaidGroup = IsInRaid(category)
+        if nextRaidGroup then
             unitCount = GetNumGroupMembers(category)
-            if unitCount > 0 and unitCount <= 10 then
+            if unitCount > 0 and unitCount <= 40 then
                 nextChannel = inInstanceGroup and "INSTANCE_CHAT" or "RAID"
             end
         else
@@ -85,7 +85,7 @@ local function refreshRoster()
     end
     if nextChannel then
         for i = 1, unitCount do
-            local unit = (raidGroup and "raid" or "party") .. i
+            local unit = (nextRaidGroup and "raid" or "party") .. i
             local name, guid = unitName(unit), UnitGUID(unit)
             local key = name and identity(name)
             if key and key ~= ownKey and readableName(guid) then
@@ -93,8 +93,8 @@ local function refreshRoster()
             end
         end
     end
-    local transportChanged = channel ~= nextChannel or ubrsOnly ~= raidGroup
-    local changed = transportChanged
+    local transportChanged = channel ~= nextChannel or raidGroup ~= nextRaidGroup
+    local changed = transportChanged or groupSize ~= unitCount
     local retained = false
     for key, previous in pairs(roster) do
         local current = members[key]
@@ -112,7 +112,7 @@ local function refreshRoster()
     if transportChanged or (changed and not retained) then
         peer, incoming, jobs, sent, active = {}, {}, {}, {}, nil
     end
-    channel, roster, ubrsOnly = nextChannel, members, raidGroup
+    channel, roster, raidGroup, groupSize = nextChannel, members, nextRaidGroup, unitCount
     return changed
 end
 
@@ -128,7 +128,7 @@ end
 
 local function requestOverview()
     if not overview or not next(roster) then return end
-    for _, dungeon in ipairs(PP.dungeons) do
+    for _, dungeon in ipairs(overview == "raid" and PP.raids or PP.dungeons) do
         local replied, count = partyReplies(dungeon)
         if replied < count then queue("Q", dungeon, true) end
     end
@@ -137,13 +137,10 @@ end
 function PP.SetOverview(shown)
     if shown == overview then return end
     overview = shown
-    if shown then
-        requestOverview()
-    else
-        for key, job in pairs(jobs) do
-            if job[4] then jobs[key] = nil end
-        end
+    for key, job in pairs(jobs) do
+        if job[4] then jobs[key] = nil end
     end
+    requestOverview()
 end
 
 local function scopes()
@@ -196,10 +193,11 @@ end
 local function sendNext()
     if not channel or not C_ChatInfo or not C_ChatInfo.SendAddonMessage then return end
     if clock() < retryAt then return end
+    if active and not canSync(active.dungeon) then active = nil end
     if not active then
         local nextKey, nextJob
         for key, job in pairs(jobs) do
-            local eligible = not sent[key] or clock() - sent[key] >= 1.5
+            local eligible = canSync(job[2]) and (not sent[key] or clock() - sent[key] >= 1.5)
             if eligible and (not nextJob or job[3] < nextJob[3] or
                 (job[3] == nextJob[3] and key < nextKey)) then
                 nextKey, nextJob = key, job
@@ -210,7 +208,7 @@ local function sendNext()
         local command, dungeon = nextJob[1], nextJob[2]
         local packets = command == "Q" and { version .. ":Q:" .. dungeon.id } or snapshot(dungeon)
         if not packets then return end
-        active = { packets = packets, index = 1 }
+        active = { dungeon = dungeon, packets = packets, index = 1 }
     end
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, active.packets[active.index], channel)
     local codes = Enum and Enum.SendAddonMessageResult
@@ -252,6 +250,10 @@ local function receive(message, distribution, sender)
     local requestedDungeon = PP.byID[request]
     if requestedDungeon then
         if canSync(requestedDungeon) then
+            if raidGroup and requestedDungeon.raidSize then
+                local key = "Q" .. request
+                if jobs[key] and jobs[key][4] then jobs[key] = nil end
+            end
             queue("S", requestedDungeon)
             if not roster[who].responded then
                 roster[who].responded = true
@@ -308,29 +310,31 @@ local function receive(message, distribution, sender)
 end
 
 function PP.Status(dungeon)
-    if ubrsOnly and dungeon.name ~= ubrs then return "Raid-group sync is available for UBRS only" end
+    if raidGroup and not channel then return "Raid sync supports up to 40 players" end
+    if raidGroup and not canSync(dungeon) then return "Dungeon sync in a raid group is available for UBRS with up to 10 players" end
     local replied, count = partyReplies(dungeon)
-    if ubrsOnly and not channel then return "UBRS sync supports up to 10 players" end
     if count == 0 then return "No party members to sync" end
     local status = replied .. "/" .. count .. " party lists received"
     if replied == count then return status end
     return (clock() < replyUntil and "Waiting for replies  /  " or "Partial results  /  ") .. status
 end
 
-function PP.SyncRoster(dungeon)
+function PP.SyncRoster(dungeon, raids)
     local members, replied = {}, 0
+    local scope = dungeon and dungeon.name or (raids and "All raids" or (raidGroup and ubrs or "All dungeons"))
+    local choices = dungeon and { dungeon } or (raids and PP.raids or PP.dungeons)
+    local eligible = {}
+    for _, choice in ipairs(choices) do
+        if canSync(choice) then eligible[#eligible + 1] = choice end
+    end
+    if #eligible == 0 then return members, 0, 0, scope end
     for who, member in pairs(roster) do
         local lists = peer[who]
-        local synced = false
-        if dungeon then
-            synced = not not (canSync(dungeon) and lists and lists[dungeon.id])
-        elseif lists then
-            synced = true
-            for _, choice in ipairs(PP.dungeons) do
-                if canSync(choice) and not lists[choice.id] then
-                    synced = false
-                    break
-                end
+        local synced = lists ~= nil
+        for _, choice in ipairs(eligible) do
+            if not lists or not lists[choice.id] then
+                synced = false
+                break
             end
         end
         if synced then replied = replied + 1 end
@@ -341,7 +345,7 @@ function PP.SyncRoster(dungeon)
     if count > 0 and ownName then
         table.insert(members, 1, { name = ownName .. " (you)", synced = true })
     end
-    return members, replied, count, dungeon and dungeon.name or (ubrsOnly and ubrs or "All dungeons")
+    return members, replied, count, scope
 end
 
 function PP.DungeonProgress(dungeon)
@@ -445,7 +449,7 @@ end
 local function checkInstance(openSummary)
     local inside, kind = IsInInstance()
     local name, _, difficulty, difficultyName, _, _, _, instanceID = GetInstanceInfo()
-    if not inside or (kind ~= "party" and not (kind == "raid" and instanceID == 229)) then
+    if not inside or (kind ~= "party" and kind ~= "raid") then
         PP.db.visit = nil
         PP.entered = nil
         if PP.CloseEntry then PP.CloseEntry() end
@@ -458,7 +462,7 @@ local function checkInstance(openSummary)
         if PP.CloseEntry then PP.CloseEntry() end
     end
     local dungeon = PP.CurrentDungeon(instanceID, name) or PP.byID[PP.db.visit.dungeon]
-    if not dungeon and instanceID == 229 and (kind == "raid" or (ubrsOnly and channel)) then
+    if not dungeon and instanceID == 229 and (kind == "raid" or (raidGroup and channel)) then
         dungeon = PP.byName[ubrs]
     end
     if not dungeon then return false, true end
@@ -481,7 +485,7 @@ end
 function PP.OpenCurrentDungeonSummary()
     local opened, inside = checkInstance(true)
     if not opened and inside then
-        print("PartyPlanner: dungeon or wing could not be identified. Choose it from the dungeon page.")
+        print("PartyPlanner: the current instance could not be identified. Choose it from the Dungeons or Raids tab.")
     end
     return opened
 end

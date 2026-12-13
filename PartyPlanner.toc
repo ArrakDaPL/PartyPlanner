@@ -1,10 +1,11 @@
 ## Interface: 16001
 ## Title: PartyPlanner
 ## Notes: Plan dungeon drops and share wishes with your party.
-## Version: 1.4.2
+## Version: 1.5.0-beta.1
 ## SavedVariablesPerCharacter: PartyPlannerDB
 
 LootData.lua
+RaidLoot.lua
 LegacyDropKeys.lua
 Catalog.lua
 Planner.lua

@@ -7,6 +7,7 @@ local levelBands = {
     { label = "50-60", low = 50, high = 60 },
 }
 local selectedBand = levelBands[1]
+local showingRaids = false
 local main, entry, notes, preview
 local noteDungeon, noteDrop, previewDungeon, previewBoss
 local dirtyItems = false
@@ -141,7 +142,7 @@ local function itemRow(list, index, y, dungeon, drop, requesters, browse)
     widget.icon:Show()
     widget.name:SetWidth(list.width - textInset)
     widget.detail:SetWidth(list.width - textInset)
-    widget.detail:SetMaxLines(2)
+    widget.detail:SetMaxLines(dungeon.raidSize and #requesters + 2 or 2)
     widget.name:SetText((name:gsub("|", "||")))
     local detail = browse and slot or ""
     if #requesters > 0 then
@@ -149,6 +150,11 @@ local function itemRow(list, index, y, dungeon, drop, requesters, browse)
         detail = detail .. table.concat(requesters, ", ")
     end
     widget.detail:SetText(detail)
+    local height = 56
+    if dungeon.raidSize then
+        height = math.max(height, math.ceil(widget.detail:GetStringHeight()) + 32)
+        widget:SetHeight(height)
+    end
     widget:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink("item:" .. drop.id)
@@ -195,6 +201,7 @@ local function itemRow(list, index, y, dungeon, drop, requesters, browse)
         end)
         widget.removeWish:Show()
     end
+    return height
 end
 
 local function eachWanted(dungeon, onlyBoss, heading, item)
@@ -243,8 +250,7 @@ local function summary(list, dungeon, onlyBoss)
     end, function(boss, drop, names)
         if list.collapsed[boss] then return end
         count = count + 1
-        itemRow(list, count, y, dungeon, drop, names)
-        y = y + 56
+        y = y + itemRow(list, count, y, dungeon, drop, names)
     end)
     if count == 0 then
         count, y = 1, 32
@@ -253,16 +259,30 @@ local function summary(list, dungeon, onlyBoss)
     endList(list, count, y)
 end
 
+local function sizeSummary(frame, dungeon, top, footer)
+    local width = dungeon.raidSize and math.min(920, GetScreenWidth() - 32) or 620
+    local height = dungeon.raidSize and math.min(580, GetScreenHeight() - 32) or top + footer + frame.loot.baseHeight
+    local list = frame.loot
+    frame:SetSize(width, height)
+    list.width = width - 48
+    list.scroll:SetSize(list.width, height - top - footer)
+    list.child:SetWidth(list.width)
+end
+
 local function openPreview(dungeon, boss)
     previewDungeon, previewBoss = dungeon, boss
+    sizeSummary(preview, dungeon, 48, 20)
     preview.title:SetText(boss and (boss.name .. " wishes") or (dungeon.name .. " wishes"))
     preview.loot.scroll:SetVerticalScroll(0)
     preview:Show()
+    preview:Raise()
+    PP.Sync(dungeon)
     PP.Refresh()
 end
 
 local function openDungeon(dungeon, boss)
     choosingDungeon, selectedBoss = false, boss
+    showingRaids = dungeon.raidSize ~= nil
     PP.SetOverview(false)
     main.left.scroll:SetVerticalScroll(0)
     main.right.scroll:SetVerticalScroll(0)
@@ -329,17 +349,19 @@ local function bossIcon(card, dungeon, boss)
         icon:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
         icon.portrait = icon:CreateTexture(nil, "ARTWORK")
         icon.portrait:SetAllPoints()
-        icon:SetScript("OnClick", function() openDungeon(dungeon, boss) end)
+        icon:SetScript("OnClick", function() openPreview(dungeon, boss) end)
         local function showTooltip(self)
             if not GameTooltip:IsOwned(self) then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
             GameTooltip:SetText(boss.name)
+            local count = 0
             for _, drop in ipairs(boss.drops) do
-                local requesters = PP.Requesters(dungeon, drop)
-                if #requesters > 0 then
+                if #PP.Requesters(dungeon, drop) > 0 then
                     local name = PP.Item(drop)
-                    GameTooltip:AddLine(name .. " - " .. table.concat(requesters, ", "), 1, 1, 1, true)
+                    GameTooltip:AddLine(name, 1, 1, 1, true)
+                    count = count + 1
                 end
             end
+            if count == 0 then GameTooltip:AddLine("No loot wanted", 0.75, 0.75, 0.75) end
             GameTooltip:Show()
         end
         icon:SetScript("OnEnter", showTooltip)
@@ -372,9 +394,10 @@ local function syncIndicator(parent, x, y)
             local icon = member.synced and synced or (member.responded and pending or noResponse)
             return icon .. " " .. member.name:gsub("|", "||")
         end
-        for i = 1, math.min(5, #self.members) do
-            local second = self.members[i + 5]
-            if #self.members > 5 then
+        local columnRows = math.max(5, math.ceil(#self.members / 2))
+        for i = 1, math.min(columnRows, #self.members) do
+            local second = self.members[i + columnRows]
+            if #self.members > columnRows then
                 GameTooltip:AddDoubleLine(line(self.members[i]), second and line(second) or "", 1, 1, 1, 1, 1, 1)
             else
                 GameTooltip:AddLine(line(self.members[i]), 1, 1, 1)
@@ -393,8 +416,8 @@ local function syncIndicator(parent, x, y)
     end
     indicator:SetScript("OnLeave", hideRoster)
     indicator:SetScript("OnHide", hideRoster)
-    indicator.update = function(self, dungeon)
-        local members, synced, total, scope = PP.SyncRoster(dungeon)
+    indicator.update = function(self, dungeon, raids)
+        local members, synced, total, scope = PP.SyncRoster(dungeon, raids)
         self.members, self.scope = members, scope
         self:SetShown(total > 0)
         if total == 0 then return end
@@ -405,11 +428,11 @@ local function syncIndicator(parent, x, y)
 end
 
 local function buildDungeonCards(list)
-    local width = (list.width - 20) / 3
     list.cards, list.headings = {}, {}
-    for _, dungeon in ipairs(PP.dungeons) do
+    local function addCard(dungeon)
+        local width = dungeon.raidSize and (list.width - 10) / 2 or (list.width - 20) / 3
         local bracket = dungeon.bracket or "unknown"
-        if not list.headings[bracket] then
+        if not dungeon.raidSize and not list.headings[bracket] then
             local title = label(list.child, "GameFontNormal", 0, 0)
             title:SetText(bracket == 60 and "Level 60" or
                 dungeon.bracket and ("Levels %d-%d"):format(bracket, bracket + 9) or "Level unknown")
@@ -433,30 +456,38 @@ local function buildDungeonCards(list)
         title:SetMaxLines(2)
         title:SetText(dungeon.name)
         local level = label(card, "GameFontDisableSmall", 51, -41)
-        level:SetText(dungeon.level)
+        level:SetText(dungeon.raidSize and ("%d players  /  Level %s"):format(dungeon.raidSize, dungeon.level)
+            or dungeon.level)
         card:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(0.75, 0.59, 0.34, 1) end)
         card:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(0.20, 0.29, 0.39, 1) end)
         card:SetScript("OnClick", function() openDungeon(dungeon) end)
         list.cards[dungeon] = card
     end
+    for _, dungeon in ipairs(PP.dungeons) do addCard(dungeon) end
+    for _, raid in ipairs(PP.raids) do addCard(raid) end
 end
 
 local function layoutDungeonCards(list)
-    local gap, width = 10, (list.width - 20) / 3
+    local gap, columns = 10, showingRaids and 2 or 3
+    local width = (list.width - (columns - 1) * gap) / columns
+    local iconsPerRow = showingRaids and 10 or 8
     local y, column, rowHeight, lastBracket = 0, 0, 0, nil
     for key, heading in pairs(list.headings) do
-        heading:SetShown(key == "unknown" and selectedBand == levelBands[3] or
-            type(key) == "number" and key >= selectedBand.low and key <= selectedBand.high)
+        heading:SetShown(not showingRaids and (key == "unknown" and selectedBand == levelBands[3] or
+            type(key) == "number" and key >= selectedBand.low and key <= selectedBand.high))
     end
-    for _, dungeon in ipairs(PP.dungeons) do
+    for dungeon, card in pairs(list.cards) do
+        if (dungeon.raidSize ~= nil) ~= showingRaids then card:Hide() end
+    end
+    for _, dungeon in ipairs(showingRaids and PP.raids or PP.dungeons) do
         local card = list.cards[dungeon]
         local minimum = dungeon.minimum
-        local shown = minimum and minimum >= selectedBand.low and minimum <= selectedBand.high
+        local shown = showingRaids or minimum and minimum >= selectedBand.low and minimum <= selectedBand.high
             or not minimum and selectedBand == levelBands[3]
         card:SetShown(shown)
         if shown then
             local bracket = dungeon.bracket or "unknown"
-            if bracket ~= lastBracket then
+            if not showingRaids and bracket ~= lastBracket then
                 if column > 0 then y = y + rowHeight + gap end
                 local heading = list.headings[bracket]
                 heading:ClearAllPoints()
@@ -465,25 +496,28 @@ local function layoutDungeonCards(list)
             end
             local needed = PP.DungeonProgress(dungeon)
             for boss, icon in pairs(card.icons) do
-                if not needed[boss] then icon:Hide() end
+                if not needed[boss] and (not showingRaids or boss.nonBoss) then icon:Hide() end
             end
             local icons = 0
             for _, boss in ipairs(dungeon.bosses) do
-                if needed[boss] then
+                if needed[boss] or (showingRaids and not boss.nonBoss) then
                     local icon = bossIcon(card, dungeon, boss)
+                    local iconSize, step = showingRaids and 30 or 24, showingRaids and 35 or 28
+                    icon:SetSize(iconSize, iconSize)
+                    icon.portrait:SetAlpha(needed[boss] and 1 or 0.45)
                     icon:ClearAllPoints()
-                    icon:SetPoint("TOPLEFT", 12 + (icons % 8) * 28, -59 - math.floor(icons / 8) * 28)
+                    icon:SetPoint("TOPLEFT", 12 + (icons % iconsPerRow) * step, -59 - math.floor(icons / iconsPerRow) * step)
                     icon:Show()
                     icons = icons + 1
                 end
             end
-            local lines = math.max(2, math.ceil(icons / 8))
-            local height = 62 + lines * 28
+            local lines = math.max(2, math.ceil(icons / iconsPerRow))
+            local height = showingRaids and (84 + lines * 35) or (62 + lines * 28)
             card:ClearAllPoints()
             card:SetPoint("TOPLEFT", column * (width + gap), -y)
             card:SetHeight(height)
             rowHeight = math.max(rowHeight, height)
-            column = (column + 1) % 3
+            column = (column + 1) % columns
             if column == 0 then y, rowHeight = y + rowHeight + gap, 0 end
         end
     end
@@ -494,23 +528,28 @@ end
 local function refreshMain()
     if not main:IsShown() then return end
     local dungeon = PP.selected
-    main.title:SetText(choosingDungeon and "PartyPlanner - Dungeons" or (dungeon and dungeon.name or "PartyPlanner"))
+    local overviewTitle = showingRaids and "PartyPlanner - Raids" or "PartyPlanner - Dungeons"
+    main.title:SetText(choosingDungeon and overviewTitle or (dungeon and dungeon.name or "PartyPlanner"))
     main.overview.scroll:SetShown(choosingDungeon)
     main.left.scroll:SetShown(not choosingDungeon)
     main.right.scroll:SetShown(not choosingDungeon)
     for _, control in ipairs(main.lootControls) do control:SetShown(not choosingDungeon) end
     for _, tab in ipairs(main.overviewTabs) do tab:SetShown(choosingDungeon) end
     local syncDungeon = not choosingDungeon and dungeon or nil
-    main.sync:update(syncDungeon)
+    main.sync:update(syncDungeon, showingRaids)
     if choosingDungeon then
-        for i, band in ipairs(levelBands) do
-            if band == selectedBand then main.overviewTabs[i]:LockHighlight()
-            else main.overviewTabs[i]:UnlockHighlight() end
+        for i, tab in ipairs(main.overviewTabs) do
+            local selected = showingRaids and i == 4 or not showingRaids and levelBands[i] == selectedBand
+            if selected then tab:LockHighlight()
+            else tab:UnlockHighlight() end
         end
         layoutDungeonCards(main.overview)
         return
     end
-    main.clearWishes:SetText(selectedBoss and "Clear Boss Wishes" or "Clear Dungeon Wishes")
+    main.dungeon:SetText(showingRaids and "< Raids" or "< Dungeons")
+    main.dungeonPreview:SetText(showingRaids and "Raid Summary" or "Dungeon Summary")
+    main.clearWishes:SetText(selectedBoss and "Clear Boss Wishes"
+        or (showingRaids and "Clear Raid Wishes" or "Clear Dungeon Wishes"))
     local leftCount, leftY, rightCount, y = 0, 0, 0, 0
     if dungeon then
         for i = 1, #dungeon.bosses + 1 do
@@ -548,8 +587,7 @@ local function refreshMain()
                         end
                         if not main.right.collapsed[boss] then
                             rightCount = rightCount + 1
-                            itemRow(main.right, rightCount, y, dungeon, drop, names, true)
-                            y = y + 56
+                            y = y + itemRow(main.right, rightCount, y, dungeon, drop, names, true)
                         end
                     end
                 end
@@ -616,7 +654,7 @@ local function setup()
     main = window("PartyPlannerWindow", "PartyPlanner", 810, 555)
     main.dungeon = button(main, "< Dungeons", 120, 15, -46, function()
         choosingDungeon = true
-        PP.SetOverview(true)
+        PP.SetOverview(showingRaids and "raid" or "dungeon")
         PP.Refresh()
     end)
     main.filter = CreateFrame("DropdownButton", nil, main, "WowStyle1DropdownTemplate")
@@ -644,17 +682,24 @@ local function setup()
     main.overviewTabs = {}
     for i, band in ipairs(levelBands) do
         local tab = button(main, band.label, 92, 16 + (i - 1) * 98, -46, function()
+            showingRaids = false
             selectedBand = band
+            PP.SetOverview("dungeon")
             main.overview.scroll:SetVerticalScroll(0)
             PP.Refresh()
         end)
         main.overviewTabs[i] = tab
     end
-    local raids = button(main, "Raids", 92, 310, -46)
-    raids:Disable()
-    main.overviewTabs[4] = raids
+    main.overviewTabs[4] = button(main, "Raids", 92, 310, -46, function()
+        showingRaids = true
+        PP.SetOverview("raid")
+        main.overview.scroll:SetVerticalScroll(0)
+        PP.Refresh()
+    end)
     buildDungeonCards(main.overview)
-    main:SetScript("OnShow", function() PP.SetOverview(choosingDungeon) end)
+    main:SetScript("OnShow", function()
+        PP.SetOverview(choosingDungeon and (showingRaids and "raid" or "dungeon"))
+    end)
     main:SetScript("OnHide", function() PP.SetOverview(false) end)
     main.sync = syncIndicator(main, -17, 35)
     local auto = CreateFrame("CheckButton", nil, main, "UICheckButtonTemplate")
@@ -682,7 +727,8 @@ local function setup()
     entry.status = label(entry, "GameFontHighlightSmall", 16, -44)
     entry.sync = syncIndicator(entry, -18, 16)
     entry.loot = scroller(entry, 14, -68, 572, 306)
-    button(entry, "Browse Loot", 118, 16, -386, function()
+    entry.loot.baseHeight = 306
+    local browse = button(entry, "Browse Loot", 118, 16, -386, function()
         if PP.entered then
             openDungeon(PP.entered)
             main:Show()
@@ -690,6 +736,8 @@ local function setup()
             PP.Refresh()
         end
     end)
+    browse:ClearAllPoints()
+    browse:SetPoint("BOTTOMLEFT", 16, 16)
     notes = window("PartyPlannerNotes", "Manual requests", 470, 262, "FULLSCREEN_DIALOG")
     notes.list = scroller(notes, 12, -47, 425, 128)
     notes.input = CreateFrame("EditBox", nil, notes, "InputBoxTemplate")
@@ -713,10 +761,12 @@ local function setup()
 
     preview = window("PartyPlannerPreview", "Wishlist Summary", 620, 340, "FULLSCREEN_DIALOG")
     preview.loot = scroller(preview, 14, -48, 572, 272)
+    preview.loot.baseHeight = 272
 end
 
 function PP.OpenEntry()
     setup()
+    sizeSummary(entry, PP.entered, 68, 52)
     entry.loot.scroll:SetVerticalScroll(0)
     entry:Show()
     entry:Raise()
